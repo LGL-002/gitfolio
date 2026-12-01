@@ -1,0 +1,11 @@
+#!/bin/sh
+# gitfolio post-commit hook 模板（ADR-0004）。
+# 只做一件事：触发 gitfolio 采集器处理刚提交的变更，逻辑全部在主程序内。
+# 启用方式（在使用的仓库中执行一次）：
+#   git config core.hooksPath /e/develop/Java/workspace/gitfolio/hooks
+# 或者克隆 gitfolio 后在本项目内执行：git config core.hooksPath hooks
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+# 项目位置优先读 GITFOLIO_HOME；缺省为新工作区路径（避免脚本散落硬编码，ADR-0004）
+GITFOLIO_HOME=${GITFOLIO_HOME:-/e/develop/Java/workspace/gitfolio}
+cd "$GITFOLIO_HOME" || exit 0
+java -jar target/gitfolio.jar capture --repo "$(git rev-parse --show-toplevel)" >/dev/null 2>&1 || true

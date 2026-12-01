@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <!-- Boot 3.2 线的最新补丁版，符合 AGENTS.md 第 1 节 "Spring Boot 3.2+" -->
+        <version>3.2.12</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.gitfolio</groupId>
+    <artifactId>gitfolio</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <name>gitfolio</name>
+    <description>本地优先的个人学习复盘 Agent：采集 Git 变更 + 手动输入，LLM 总结后写入 SQLite 与 Markdown 知识库</description>
+
+    <properties>
+        <!-- AGENTS.md 第 1 节：JDK 17，统一在 properties 管理版本号（ADR-0002 约束） -->
+        <java.version>17</java.version>
+        <mybatis-plus.version>3.5.5</mybatis-plus.version>
+        <sqlite-jdbc.version>3.41.2.1</sqlite-jdbc.version>
+        <jgit.version>6.9.0.202403050737-r</jgit.version>
+    </properties>
+
+    <dependencies>
+        <!-- CLI 容器基础。刻意不引 web-starter：本项目 CLI 优先，轻量 Web 需要时另立 ADR（ADR-0002） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+
+        <!-- MyBatis-Plus：Spring Boot 3 必须用 spring-boot3 后缀 starter（ADR-0002） -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+
+        <!-- SQLite 驱动，嵌入式零运维（ADR-0002） -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>${sqlite-jdbc.version}</version>
+        </dependency>
+
+        <!-- JGit：Java 内读取仓库 diff，不依赖外部 git 命令（ADR-0002） -->
+        <dependency>
+            <groupId>org.eclipse.jgit</groupId>
+            <artifactId>org.eclipse.jgit</artifactId>
+            <version>${jgit.version}</version>
+        </dependency>
+
+        <!-- JUnit 5 + Spring 测试，核心 Service 必须有测试（AGENTS.md 第 3 节） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,21 @@
+# gitfolio 通用配置。
+# 红牌条款：禁止硬编码数据库路径与密钥，一律用环境变量占位符 + 可覆盖的默认值（AGENTS.md 第 3 节）。
+
+spring:
+  datasource:
+    # 数据库文件路径可配置：优先读 GITFOLIO_DB_PATH 环境变量，缺省落在项目 data/ 目录
+    url: jdbc:sqlite:${GITFOLIO_DB_PATH:./data/gitfolio.db}
+    driver-class-name: org.sqlite.JDBC
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+# LLM（OpenAI 兼容 API，如 DeepSeek）凭证只走环境变量，任何配置文件不落明文
+gitfolio:
+  llm:
+    base-url: ${GITFOLIO_LLM_BASE_URL:}
+    api-key: ${GITFOLIO_LLM_API_KEY:}
+    model: ${GITFOLIO_LLM_MODEL:}
+  # Markdown 知识库输出目录，同样可配置
+  knowledge-dir: ${GITFOLIO_KNOWLEDGE_DIR:./data/knowledge}
