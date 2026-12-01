@@ -5,7 +5,20 @@
 #   git config core.hooksPath /e/develop/Java/workspace/gitfolio/hooks
 # 或者克隆 gitfolio 后在本项目内执行：git config core.hooksPath hooks
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+
+# 关键顺序：先在"触发提交的仓库"里取根路径，再 cd 到 gitfolio。
+# 反过来的话 show-toplevel 会解析成 gitfolio 自身，导致采集错仓库（ADR-0004）。
+TARGET_REPO=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+
 # 项目位置优先读 GITFOLIO_HOME；缺省为新工作区路径（避免脚本散落硬编码，ADR-0004）
 GITFOLIO_HOME=${GITFOLIO_HOME:-/e/develop/Java/workspace/gitfolio}
 cd "$GITFOLIO_HOME" || exit 0
-java -jar target/gitfolio.jar capture --repo "$(git rev-parse --show-toplevel)" >/dev/null 2>&1 || true
+
+# Maven 产物带版本号，这里取最新的可执行 jar，避免写死版本（AGENTS.md 禁止硬编码）。
+JAR=$(ls -t target/gitfolio-*.jar 2>/dev/null | head -n 1)
+if [ -z "$JAR" ]; then
+    # 未打包时静默跳过，避免每次 commit 都报错打断提交；打包后自动生效。
+    exit 0
+fi
+
+java -jar "$JAR" capture --repo "$TARGET_REPO" >/dev/null 2>&1 || true

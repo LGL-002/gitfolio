@@ -10,9 +10,14 @@
 ```bash
 #!/bin/sh
 # 项目位置优先读 GITFOLIO_HOME；缺省为当前工作区路径
+# 先取触发提交的仓库根，再 cd 到 gitfolio，否则会采错对象
+TARGET_REPO=$(git rev-parse --show-toplevel)
 GITFOLIO_HOME=${GITFOLIO_HOME:-/e/develop/Java/workspace/gitfolio}
 cd "$GITFOLIO_HOME"
-java -jar target/gitfolio.jar capture --repo "$(git rev-parse --show-toplevel)"
+# Maven 产物带版本号（gitfolio-0.1.0-SNAPSHOT.jar），取最新 jar，避免写死版本
+JAR=$(ls -t target/gitfolio-*.jar 2>/dev/null | head -n 1)
+[ -z "$JAR" ] && exit 0
+java -jar "$JAR" capture --repo "$TARGET_REPO"
 ```
 
 ## 启用方式
