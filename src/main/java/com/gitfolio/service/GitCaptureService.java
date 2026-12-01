@@ -1,5 +1,7 @@
 package com.gitfolio.service;
 
+import com.gitfolio.exception.ErrorCode;
+import com.gitfolio.exception.GitfolioException;
 import com.gitfolio.model.CaptureRecord;
 import com.gitfolio.repository.CaptureRecordMapper;
 import org.eclipse.jgit.api.Git;
@@ -10,6 +12,8 @@ import org.eclipse.jgit.diff.EditList;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.RepositoryCache;
+import org.eclipse.jgit.util.FS;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -21,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -59,11 +64,29 @@ public class GitCaptureService {
      */
     @Transactional
     public List<CaptureRecord> capture(String repoPath) {
-        String normalizedRepo = Path.of(repoPath).toAbsolutePath().normalize().toString();
+        Path repoDir = Path.of(repoPath).toAbsolutePath().normalize();
+        String normalizedRepo = repoDir.toString();
+
+        // 前置校验（为什么放在打开仓库之前）：
+        // 1) FileRepositoryBuilder.findGitDir 会逐级向上搜索父目录的 .git，传一个非仓库目录可能
+        //    误采到父仓库，采错对象且数据无法区分；
+        // 2) 路径不存在时 JGit 抛 IllegalArgumentException（非 IOException），不在此拦截就会
+        //    绕过错误码体系退化成 UNKNOWN(1)。统一转成 GIT_CAPTURE_FAILED(3)（ADR-0007）。
+        //
+        // 判定方式：worktree 根目录含 .git（普通仓库是目录，worktree/submodule 是文件），
+        // 或目录本身就是 bare gitdir。注意不能用 isGitRepository(repoDir) 判 worktree——
+        // 它检查的是 gitdir 结构（HEAD/objects/refs），worktree 根目录不含这些。
+        boolean hasGitDir = Files.exists(repoDir.resolve(Constants.DOT_GIT));
+        boolean isBareRepo = RepositoryCache.FileKey.isGitRepository(repoDir.toFile(), FS.DETECTED);
+        if (!Files.isDirectory(repoDir) || !(hasGitDir || isBareRepo)) {
+            throw new GitfolioException(ErrorCode.GIT_CAPTURE_FAILED,
+                    "目标路径不是 Git 仓库: " + normalizedRepo);
+        }
+
         Set<String> capturedHashes = new HashSet<>(captureRecordMapper.findCapturedHashes(normalizedRepo));
 
         List<CaptureRecord> added = new ArrayList<>();
-        try (Repository repository = new FileRepositoryBuilder().findGitDir(Path.of(repoPath).toFile()).build();
+        try (Repository repository = new FileRepositoryBuilder().findGitDir(repoDir.toFile()).build();
              RevWalk revWalk = new RevWalk(repository)) {
 
             ObjectId head = repository.resolve(Constants.HEAD);
@@ -94,8 +117,9 @@ public class GitCaptureService {
                 added.add(record);
             }
         } catch (IOException | org.eclipse.jgit.api.errors.GitAPIException e) {
-            // 统一包装并向外抛，不在服务层吞异常。
-            throw new IllegalStateException("采集 Git 仓库失败: " + normalizedRepo, e);
+            // 统一包装成带错误码的业务异常向外抛，不在服务层吞异常（ADR-0007）。
+            throw new GitfolioException(ErrorCode.GIT_CAPTURE_FAILED,
+                    "采集 Git 仓库失败: " + normalizedRepo, e);
         }
         return added;
     }

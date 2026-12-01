@@ -1,5 +1,7 @@
 package com.gitfolio.controller;
 
+import com.gitfolio.exception.ErrorCode;
+import com.gitfolio.exception.GitfolioException;
 import com.gitfolio.model.CaptureRecord;
 import com.gitfolio.service.GitCaptureService;
 import org.springframework.boot.CommandLineRunner;
@@ -39,9 +41,9 @@ public class CaptureCommandRunner implements CommandLineRunner {
 
         String repoPath = parseOption(args, REPO_OPTION);
         if (repoPath == null || repoPath.isBlank()) {
-            // 参数缺失属于使用者错误：打印用法并以非零码退出，不吞异常（AGENTS.md 第 3 节）。
-            System.err.println("用法: gitfolio capture --repo <仓库根目录>");
-            throw new IllegalArgumentException("缺少必填参数 " + REPO_OPTION);
+            // 不在此打印错误、不 catch：统一抛给全局异常出口格式化并映射退出码（ADR-0007）。
+            throw new GitfolioException(ErrorCode.INVALID_ARGUMENT,
+                    "缺少必填参数 " + REPO_OPTION + "；用法: gitfolio capture --repo <仓库根目录>");
         }
 
         List<CaptureRecord> captured = gitCaptureService.capture(repoPath);

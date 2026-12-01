@@ -1,5 +1,7 @@
 package com.gitfolio.service;
 
+import com.gitfolio.exception.ErrorCode;
+import com.gitfolio.exception.GitfolioException;
 import com.gitfolio.model.KnowledgeDoc;
 import com.gitfolio.repository.KnowledgeDocMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -68,7 +70,8 @@ public class KnowledgeService {
             Files.writeString(file, content, StandardCharsets.UTF_8);
             doc.setFilePath(file.toString());
         } catch (IOException e) {
-            throw new IllegalStateException("写入知识库文件失败: " + dir, e);
+            throw new GitfolioException(ErrorCode.KNOWLEDGE_WRITE_FAILED,
+                    "写入知识库文件失败: " + dir, e);
         }
 
         knowledgeDocMapper.insert(doc);
@@ -89,7 +92,7 @@ public class KnowledgeService {
             return sb.toString();
         } catch (NoSuchAlgorithmException e) {
             // MD5 是 Java 平台保证支持的算法，理论上不会发生；发生则抛出，不吞。
-            throw new IllegalStateException("MD5 算法不可用", e);
+            throw new GitfolioException(ErrorCode.KNOWLEDGE_WRITE_FAILED, "MD5 算法不可用", e);
         }
     }
 

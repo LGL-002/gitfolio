@@ -1,5 +1,7 @@
 package com.gitfolio.config;
 
+import com.gitfolio.exception.ErrorCode;
+import com.gitfolio.exception.GitfolioException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.context.annotation.Bean;
@@ -38,7 +40,8 @@ public class DataSourceConfig {
                 try {
                     java.nio.file.Files.createDirectories(parent);
                 } catch (java.io.IOException e) {
-                    throw new IllegalStateException("无法创建数据库目录: " + parent, e);
+                    throw new GitfolioException(ErrorCode.DATASOURCE_CONFIG_FAILED,
+                            "无法创建数据库目录: " + parent, e);
                 }
             }
         }
