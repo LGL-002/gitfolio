@@ -51,7 +51,7 @@ gitfolio/
 ## 5. 依赖白名单
 
 - 只允许引入 `pom.xml` 中已声明的依赖；**新增依赖必须先在 `docs/adr/` 写 ADR 记录理由**，再改 pom。
-- 现有白名单（详见 ADR-0002）：spring-boot-starter / spring-boot-starter-test / mybatis-plus-spring-boot3-starter / sqlite-jdbc / org.eclipse.jgit。
+- 现有白名单（详见 ADR-0002、ADR-0006）：spring-boot-starter / spring-boot-starter-test / mybatis-plus-spring-boot3-starter / sqlite-jdbc / org.eclipse.jgit / org.projectlombok:lombok（仅 model 层 `@Data`，版本由 parent BOM 管理）。
 - Spring AI MCP Server Starter 暂缓引入，作为后续可选项（见 ADR-0001）。
 - 禁止引入前端框架或桌面 GUI 库。
 
