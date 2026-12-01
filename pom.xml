@@ -24,6 +24,8 @@
         <mybatis-plus.version>3.5.5</mybatis-plus.version>
         <sqlite-jdbc.version>3.41.2.1</sqlite-jdbc.version>
         <jgit.version>6.9.0.202403050737-r</jgit.version>
+        <!-- JaCoCo 版本统一管理（ADR-0005） -->
+        <jacoco.version>0.8.12</jacoco.version>
     </properties>
 
     <dependencies>
@@ -67,6 +69,48 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!-- 覆盖率：prepare-agent 保证 mvn test 也产生数据；check 在 verify 卡 60% 门禁（ADR-0005） -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals><goal>report</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <!-- 纯数据载体与启动类不纳入覆盖率分母（ADR-0005） -->
+                            <excludes>
+                                <exclude>**/model/**</exclude>
+                                <exclude>**/package-info*</exclude>
+                                <exclude>**/GitfolioApplication*</exclude>
+                            </excludes>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.60</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

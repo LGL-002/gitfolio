@@ -7,6 +7,12 @@ spring:
     url: jdbc:sqlite:${GITFOLIO_DB_PATH:./data/gitfolio.db}
     driver-class-name: org.sqlite.JDBC
 
+  # 启动时按 schema.sql 建表；用 IF NOT EXISTS 保证幂等（见 sql/schema.sql）
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:sql/schema.sql
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
