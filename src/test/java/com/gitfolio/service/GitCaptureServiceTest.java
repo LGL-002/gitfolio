@@ -1,5 +1,7 @@
 package com.gitfolio.service;
 
+import com.gitfolio.exception.ErrorCode;
+import com.gitfolio.exception.GitfolioException;
 import com.gitfolio.model.CaptureRecord;
 import com.gitfolio.repository.CaptureRecordMapper;
 import org.eclipse.jgit.api.Git;
@@ -102,6 +104,19 @@ class GitCaptureServiceTest {
         assertEquals("second", added.get(0).getMessage());
         assertEquals(firstHash, added.get(0).getParentHash());
         assertTrue(added.get(0).getInsertions() > 0, "第二提交新增了一行");
+    }
+
+    @Test
+    void captureNonGitDir_throwsMappedException() {
+        // 回归：非仓库路径必须报 GIT_CAPTURE_FAILED(3)，且不能向上误采父目录的 .git。
+        Path notARepo = tempDir.resolve("plain-dir");
+        assertTrue(notARepo.toFile().mkdirs());
+        GitCaptureService service = new GitCaptureService(new Fixture().mapper);
+
+        GitfolioException ex = assertThrows(GitfolioException.class,
+                () -> service.capture(notARepo.toString()));
+        assertEquals(ErrorCode.GIT_CAPTURE_FAILED, ex.getErrorCode());
+        assertEquals(3, ex.getExitCode());
     }
 
     @Test
