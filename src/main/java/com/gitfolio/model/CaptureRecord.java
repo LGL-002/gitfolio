@@ -4,11 +4,16 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
 
 /**
  * Git 采集记录实体，对应 capture_record 表。
  * 一条记录 = 一次提交的文件变更统计，用于断点续采（按 repo_path + commit_hash 去重）和周报汇总。
+ *
+ * 为什么用 @Data：本类是纯数据载体，getter/setter/equals/hashCode/toString 交 Lombok 生成（ADR-0006），
+ * 避免改字段时漏改样板方法。MyBatis-Plus 反射映射仍依赖无参构造，@Data 不会生成带参构造，满足要求。
  */
+@Data
 @TableName("capture_record")
 public class CaptureRecord {
 
@@ -37,25 +42,4 @@ public class CaptureRecord {
 
     @TableField("captured_at")
     private String capturedAt;
-
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public String getRepoPath() { return repoPath; }
-    public void setRepoPath(String repoPath) { this.repoPath = repoPath; }
-    public String getCommitHash() { return commitHash; }
-    public void setCommitHash(String commitHash) { this.commitHash = commitHash; }
-    public String getParentHash() { return parentHash; }
-    public void setParentHash(String parentHash) { this.parentHash = parentHash; }
-    public String getAuthor() { return author; }
-    public void setAuthor(String author) { this.author = author; }
-    public String getMessage() { return message; }
-    public void setMessage(String message) { this.message = message; }
-    public Integer getFilesChanged() { return filesChanged; }
-    public void setFilesChanged(Integer filesChanged) { this.filesChanged = filesChanged; }
-    public Integer getInsertions() { return insertions; }
-    public void setInsertions(Integer insertions) { this.insertions = insertions; }
-    public Integer getDeletions() { return deletions; }
-    public void setDeletions(Integer deletions) { this.deletions = deletions; }
-    public String getCapturedAt() { return capturedAt; }
-    public void setCapturedAt(String capturedAt) { this.capturedAt = capturedAt; }
 }
