@@ -150,12 +150,11 @@
             </plugin>
             <!-- 代码格式：Google Java Format（ADR-0008 / D3）。
                  版本在 properties 钉死，保证本地与 CI 结果可复现；
-                 GJF 依赖 jdk.compiler 内部 API，JDK 17 所需的 6 个 add-exports 参数由 .mvn/jvm.config 提供。
+                 GJF 1.28.0 是 Spotless 支持的 JDK 17 最后兼容版（1.30.0+ 需 JDK 21）；
+                 jdk.compiler 内部 API 所需的 6 个 add-exports 参数由 .mvn/jvm.config 提供。
 
-                 上线顺序（强制）：本步只引入插件与格式定义，暂不把 check 绑定到 compile；
-                 第三步由贡献者执行 ./mvnw spotless:apply 全量格式化并提交 style: 基线，
-                 第四步再加 execution 配置把 check 绑到 compile。
-                 否则门禁上线当天本地与 CI 会因存量 4 空格代码同时全红。 -->
+                 check 已绑定 compile（第四步，2026-12-02）：任何 compile/test/verify
+                 都会先做格式门禁，不合规即构建失败；CI 的 clean test 天然覆盖。 -->
             <plugin>
                 <groupId>com.diffplug.spotless</groupId>
                 <artifactId>spotless-maven-plugin</artifactId>
@@ -172,6 +171,15 @@
                         </googleJavaFormat>
                     </java>
                 </configuration>
+                <executions>
+                    <execution>
+                        <id>spotless-check</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
