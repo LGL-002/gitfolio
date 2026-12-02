@@ -26,6 +26,11 @@
         <jgit.version>6.9.0.202403050737-r</jgit.version>
         <!-- JaCoCo 版本统一管理（ADR-0005） -->
         <jacoco.version>0.8.12</jacoco.version>
+        <!-- 代码格式工具版本钉死（ADR-0008 / D3）：
+             不用 spotless 3.11.0（默认 GJF 2.0.0 会大面积改写存量代码）；
+             GJF 1.36.1 属 JDK 21+ 专用，本项目锁 Java 17，故取 JDK 17 最后兼容版 1.28.0 -->
+        <spotless.version>3.10.4</spotless.version>
+        <google-java-format.version>1.28.0</google-java-format.version>
     </properties>
 
     <dependencies>
@@ -142,6 +147,31 @@
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+            <!-- 代码格式：Google Java Format（ADR-0008 / D3）。
+                 版本在 properties 钉死，保证本地与 CI 结果可复现；
+                 GJF 依赖 jdk.compiler 内部 API，JDK 17 所需的 6 个 add-exports 参数由 .mvn/jvm.config 提供。
+
+                 上线顺序（强制）：本步只引入插件与格式定义，暂不把 check 绑定到 compile；
+                 第三步由贡献者执行 ./mvnw spotless:apply 全量格式化并提交 style: 基线，
+                 第四步再加 execution 配置把 check 绑到 compile。
+                 否则门禁上线当天本地与 CI 会因存量 4 空格代码同时全红。 -->
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>${spotless.version}</version>
+                <configuration>
+                    <java>
+                        <includes>
+                            <include>src/main/java/**/*.java</include>
+                            <include>src/test/java/**/*.java</include>
+                        </includes>
+                        <googleJavaFormat>
+                            <version>${google-java-format.version}</version>
+                            <style>GOOGLE</style>
+                        </googleJavaFormat>
+                    </java>
+                </configuration>
             </plugin>
         </plugins>
     </build>
