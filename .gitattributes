@@ -1,0 +1,17 @@
+# Maven Wrapper 脚本必须固定换行符：
+#   mvnw 在 Linux CI 上若是 CRLF，shebang 会变成 /bin/sh^M 导致 bad interpreter；
+#   mvnw.cmd 在 Windows 上必须 CRLF，否则 cmd.exe 解析异常。
+mvnw        text eol=lf
+mvnw.cmd    text eol=crlf
+
+# 其余文本统一 LF：本机 core.autocrlf=true，若把 CRLF 写进索引，
+# Spotless/GJF 在 Linux CI 与 Windows 本地的换行判定会不一致，导致 check 假失败。
+*.java       text eol=lf
+*.xml        text eol=lf
+*.yml        text eol=lf
+*.yaml       text eol=lf
+*.md         text eol=lf
+*.sql        text eol=lf
+*.properties text eol=lf
+*.config     text eol=lf
+hooks/*      text eol=lf
