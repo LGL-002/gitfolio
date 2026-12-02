@@ -1,11 +1,16 @@
-# Maven Wrapper 脚本必须固定换行符：
-#   mvnw 在 Linux CI 上若是 CRLF，shebang 会变成 /bin/sh^M 导致 bad interpreter；
-#   mvnw.cmd 在 Windows 上必须 CRLF，否则 cmd.exe 解析异常。
-mvnw        text eol=lf
-mvnw.cmd    text eol=crlf
+# 换行符约定（跨平台协作基线，ADR-0008）。
+# 本仓库不含任何特定开发者的本机环境假设；以下规则由 git 属性强制执行，
+# 优先级高于开发者本地的 core.autocrlf 设置。
 
-# 其余文本统一 LF：本机 core.autocrlf=true，若把 CRLF 写进索引，
-# Spotless/GJF 在 Linux CI 与 Windows 本地的换行判定会不一致，导致 check 假失败。
+# Maven Wrapper 入口必须固定换行符（根锚定，避免子目录同名文件被误判）：
+#   /mvnw     在 Linux/macOS/CI 上若是 CRLF，shebang 会变成 /bin/sh^M 导致 bad interpreter；
+#   /mvnw.cmd 在 Windows 上必须 CRLF，否则 cmd.exe 解析异常。
+/mvnw        text eol=lf
+/mvnw.cmd    text eol=crlf
+
+# 其余文本统一 LF。若把 CRLF 写进索引，Spotless/GJF 在 Linux CI 与 Windows 本地
+# 的换行判定会不一致，导致 spotless:check 假失败。
+# 覆盖范围含 .github/workflows/*.yml（ci.yml）与 .github/**/*.md（PR / Issue 模板）。
 *.java       text eol=lf
 *.xml        text eol=lf
 *.yml        text eol=lf
@@ -15,3 +20,8 @@ mvnw.cmd    text eol=crlf
 *.properties text eol=lf
 *.config     text eol=lf
 hooks/*      text eol=lf
+
+# 元文件自身也固定 LF：否则本机 core.autocrlf=true 会把它们在工作区转成 CRLF，
+# git 会持续给出 "LF will be replaced by CRLF" 警告。
+.gitattributes  text eol=lf
+.gitignore      text eol=lf
