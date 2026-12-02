@@ -1,14 +1,17 @@
-# AGENTS.md — gitfolio 项目协作规范
+# AGENTS.md — gitfolio 开源协作公约
 
-> 本文件是本项目的最高协作约定。所有 Agent 与开发者的行为以本文件为准，不跨项目复用规则。
+> 本文件是 gitfolio 的最高协作约定，适用于**所有贡献者与 AI Agent**（含 Coding Agent、代码审查助手）。行为以本文件为准，不跨项目复用规则。
+> **接手项目的第一步是完整读取本文件**，再按 `README.md` 的 Quick Start 动手；AI 工具应把本公约作为上下文优先加载。
+> 本公约只约束工程行为，**不含任何特定开发者的本机环境或绝对路径假设**；环境差异一律由不入库的本地配置或环境变量吸收。
 
 ## 1. 项目身份
 
 - **项目名**：gitfolio
 - **一句话**：本地优先的个人学习复盘 Agent，采集 Git 变更 + 手动输入，经 LLM 总结后写入 SQLite 与 Markdown 知识库。
 - **技术栈**：Java 17、Spring Boot 3.2+、MyBatis-Plus 3.5.x、SQLite（sqlite-jdbc 3.41+）、JGit 6.x、JUnit 5。
-- **构建工具**：Maven 3.10.2，统一通过 Maven Wrapper（`./mvnw`，Windows 用 `mvnw.cmd`）启动，无需本机预装 Maven；版本由 `.mvn/wrapper/maven-wrapper.properties` 固定。本地仓库路径由开发者本机 `settings.xml` / `MAVEN_ARGS` 决定，**不写入仓库**（ADR-0008）。
+- **构建工具**：Maven 3.10.2，统一通过 Maven Wrapper（`./mvnw`，Windows 用 `mvnw.cmd`）启动，无需预装 Maven；版本由 `.mvn/wrapper/maven-wrapper.properties` 固定。本地仓库路径由开发者本地环境的 `settings.xml` / `MAVEN_ARGS` 决定，**不写入仓库**（ADR-0008）。
 - **形态**：CLI 为主 + 可选轻量 Web，禁止前端框架与桌面 GUI。
+- **当前能力边界**：Git 采集 → SQLite / Markdown 已可用；**LLM 总结链路规划中、尚未实现**。`capture` 命令不依赖任何 LLM API Key，零配置即可成功执行并写入本地库（已端到端实测）。
 
 ## 2. 目录结构约束
 
@@ -38,13 +41,13 @@ gitfolio/
 │   ├── jvm.config                # Maven JVM 参数（GJF 所需 --add-exports，ADR-0008）
 │   └── wrapper/maven-wrapper.properties  # 固定 Maven 3.10.2
 ├── .gitattributes                # 锁定 mvnw(LF) / mvnw.cmd(CRLF)
-├── mvnw / mvnw.cmd               # Maven Wrapper 入口，无需本机 Maven
+├── mvnw / mvnw.cmd               # Maven Wrapper 入口，无需预装 Maven
 ├── README.md / CONTRIBUTING.md   # 开源门面与开发指南
 └── lombok.config                 # Lombok 生成代码加 @Generated
 ```
 
 - 禁止在 Main 或 Controller 中写业务逻辑；业务逻辑只放 service 层。
-- 仓库内禁止写入本机绝对路径；环境差异一律由不入库的本机配置或环境变量吸收（第 7 节红牌、ADR-0008）。
+- 仓库内禁止写入任何绝对路径；环境差异一律由不入库的本地配置或环境变量吸收（第 7 节红牌、ADR-0008）。
 
 ## 3. 编码硬约束
 
@@ -59,6 +62,8 @@ gitfolio/
 
 - Conventional Commits：`feat` / `fix` / `refactor` / `docs` / `test` / `chore` / `style` / `ci`。
 - 每次提交只做一件事，禁止混合重构与功能。
+- **例外（工具链基线）**：引入 Spotless 时的全量格式化提交 `style: 统一代码格式` 不受上条限制——它会一次性触碰全部 Java 源文件，属于格式化基线对齐，不是功能改动。该笔由贡献者在 `./mvnw spotless:apply` 后单独提交；此后新增代码仍须逐笔保持"一次一事"（ADR-0008）。
+- 提交前必须通过第 6 节的本地验证，禁止跳过测试直接提交（第 7 节红牌）。
 
 ## 5. 依赖白名单
 
@@ -70,16 +75,19 @@ gitfolio/
 
 ## 6. 验收命令
 
+全部通过 Maven Wrapper 执行，**不使用裸 `mvn`**：
+
 ```bash
-./mvnw clean compile      # 构建（含 Spotless 格式检查，见 ADR-0008）
-./mvnw clean test         # 测试（CI 使用此命令）
-./mvnw clean verify       # 完整验收：测试 + JaCoCo 覆盖率门禁
+./mvnw clean compile      # 构建（Spotless check 绑定 compile，格式不合规即失败，ADR-0008）
+./mvnw clean test         # 测试（CI 使用此命令；同样经过 compile，故带格式门禁）
+./mvnw clean verify       # 完整验收：测试 + JaCoCo 60% 覆盖率门禁
+./mvnw spotless:apply     # 本地一键格式化（提交 style: 基线前执行）
 ./mvnw spring-boot:run    # 运行（或 java -jar target/*.jar）
 ```
 
-- 统一使用 `./mvnw`（Windows 用 `mvnw.cmd`），版本由 `.mvn/wrapper/maven-wrapper.properties` 固定为 3.10.2，不依赖本机 Maven。
-- 本地仓库路径由开发者本机 `settings.xml` 或不入库的 `MAVEN_ARGS` 决定；仓库内禁止写入绝对路径（第 7 节红牌）。
-- 本机如需提速可自行配置镜像，但 `distributionUrl` 与仓库内任何地址都不得指向本机专属镜像（ADR-0008）。
+- 统一使用 `./mvnw`（Windows 用 `mvnw.cmd`），版本由 `.mvn/wrapper/maven-wrapper.properties` 固定为 3.10.2，**不依赖开发者预装 Maven**；裸 `mvn` 不得写入文档或脚本。
+- 本地仓库路径由开发者本地环境的 `settings.xml` 或不入库的 `MAVEN_ARGS` 决定；仓库内禁止写入绝对路径（第 7 节红牌）。
+- 首次构建较慢时可在本地 `~/.m2/settings.xml` 配置镜像加速（详见 `README.md`），但 `distributionUrl` 与仓库内任何地址都不得写死镜像（ADR-0008）——镜像属于本机配置，不是项目约定。
 
 ## 7. 红牌条款（Agent 违反即停止输出）
 
