@@ -1,0 +1,50 @@
+name: CI
+
+# D1（ADR-0008）：当前默认分支为 master，同时监听 main + master，暂不改默认分支。
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+# 最小权限：CI 只读仓库，不写回内容。
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Test (JDK 17)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin) and cache Maven dependencies
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # Windows 提交常丢可执行位；仓库已记录 mvnw 为 100755，这里仍做兜底。
+      - name: Make mvnw executable
+        run: chmod +x ./mvnw
+
+      # Spotless check 绑定在 compile（pom 第四步启用），故 clean test 会自动带上格式门禁。
+      - name: Build and test
+        run: ./mvnw -B clean test
+
+      - name: Upload Surefire reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+
+      # 明确的红叉：除 Actions 原生失败标记外，输出 ::error:: 注解并指向可操作指引。
+      - name: Annotate failure
+        if: failure()
+        run: |
+          echo "::error::./mvnw clean test 失败（红叉）。若为代码格式问题，请本地执行 ./mvnw spotless:apply 后重新提交；若为测试失败，详见上方日志与 surefire-reports 产物。"
