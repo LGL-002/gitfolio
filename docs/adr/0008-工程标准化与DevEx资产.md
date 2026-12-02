@@ -26,8 +26,9 @@
 
 ### D3 格式化门禁（第 ③ 批落地，配置先行）
 
-- 插件 `com.diffplug.spotless:spotless-maven-plugin:3.10.4` + 显式 `googleJavaFormat` 版本 `1.36.1`，两者都钉死。
-- **不用 3.11.0**：该版本把默认 GJF 从 1.36.1 抬到 2.0.0，官方明确 "reformats more existing code than a typical release" 且默认开启非空白 cleanup（删多余分号、空注解括号、单参数 lambda 括号），会大幅改写存量代码；显式钉版本才能保证本地/CI/未来结果可复现。
+- 插件 `com.diffplug.spotless:spotless-maven-plugin:3.10.4` + 显式 `googleJavaFormat` 版本 **`1.28.0`**，两者都钉死。
+- **不用 spotless 3.11.0**：该版本把默认 GJF 从 1.36.1 抬到 2.0.0，官方明确 "reformats more existing code than a typical release" 且默认开启非空白 cleanup（删多余分号、空注解括号、单参数 lambda 括号），会大幅改写存量代码；显式钉版本才能保证本地/CI/未来结果可复现。
+- **GJF 版本上限由 JDK 决定（2026-12-02 修订，原拍板 1.36.1 作废）**：1.36.1 在 JDK 17 上被 Spotless 的 `GoogleJavaFormatStep.JVM_SUPPORT` 门禁直接拒绝执行，报错 `You are running Spotless on JVM 17, which limits you to google-java-format 1.28.0`；源码常量为 `.add(17, "1.28.0") // last version compatible with JDK 17` 与 `.add(21, VERSION_GJF)`，且 1.30.0 起引用 JDK 21+ 才有的 `JCAnyPattern`。因 AGENTS.md 第 1 节锁定 **Java 17**，改用官方标注的 JDK 17 最后兼容版 **1.28.0**（用户拍板方案 A）：不升 JDK、不换 checkstyle、不靠命令行 `-D` 覆盖（CI 与新贡献者的默认配置会必挂）。实测 1.28.0 在 JDK 17 上 `spotless:check` 正常报出 26 个文件格式违规，无 `jvm-version` 阻断、无 `IllegalAccessError`。
 - `spotless:check` 绑定 `compile` 阶段，不合规即构建失败；范围 `src/main/java` 与 `src/test/java`。因绑定在 `compile`，CI 的 `./mvnw -B clean test` 自动包含格式检查，无需额外步骤。
 - **不使用 `ratchetFrom`**：CI 默认 shallow checkout 没有 `origin/main` 引用，ratchet 会报错；代码库规模小，一次性全量格式化即可。
 - **上线顺序（强制）**：先加插件配置但暂不启用 `check` → 执行 `./mvnw spotless:apply` 全量格式化 → 单独一笔 `style:` 提交 → 再启用 `check`。否则门禁上线当天本地与 CI 同时全红。
@@ -61,7 +62,7 @@
 | 删除 `maven.config` | 本机首次构建按 settings.xml 的仓库重新拉依赖（实测该仓库仅 18 个 jar，旧仓库 155 个） | 消除第 7 节红牌的绝对路径；CI/新开发者零配置 |
 | Wrapper 用 `only-script` | 首次运行需联网下载 Maven 3.10.2 发行包 | 不提交二进制 jar，供应链更干净 |
 | `distributionUrl` 用官方地址 | 国内首次下载比阿里云镜像慢 | 境外 CI 可达、不绑定本机 mirror |
-| spotless 3.10.4 + GJF 1.36.1 | 非最新版本号 | 可复现；避开 2.0.0 对存量代码的大面积改写 |
+| spotless 3.10.4 + GJF 1.28.0 | 非最新 GJF（1.30.0+ 需 JDK 21） | 满足 AGENTS.md 第 1 节 Java 17 硬约束且可复现；避开 2.0.0 对存量代码的大面积改写 |
 | `check` 绑 `compile` | 每次编译多一次格式扫描 | 用户指定；CI 的 `clean test` 天然覆盖 |
 | CI 监听 main + master | 配置略冗余 | 不改动默认分支，兼容未来切换 |
 
@@ -81,4 +82,9 @@
 git check-attr eol -- mvnw mvnw.cmd    # lf / crlf
 git ls-files --eol mvnw mvnw.cmd       # i/lf w/lf、i/lf w/crlf
 grep -rn "E:/develop\|E:\\develop" .mvn/ AGENTS.md  # 无命中
+./mvnw spotless:check                  # 第 ② 批：JDK 17 下应报格式违规，而非 jvm-version 阻断
 ```
+
+## 修订记录
+
+- **2026-12-02（D3 版本修正）**：GJF 版本由 `1.36.1` 修订为 `1.28.0`。初版规划只核查了「GJF 2.0.0 会大面积改写存量代码」与 `--add-exports`，**未核查 GJF 版本与 JDK 17 的兼容性**，导致第二步 `spotless:check` 被 Spotless 的 JVM 版本门禁阻断（红牌：违反 AGENTS.md 第 1 节 Java 17）。用户拍板选 **方案 A（降版本、保 Java 17）**，不改 JDK、不换工具。证据：首次 `spotless:check` 的 `jvm-version` 报错、Spotless 源码 `GoogleJavaFormatStep.JVM_SUPPORT` 常量（`.add(17, "1.28.0")` / `.add(21, VERSION_GJF)`）、`-Dgoogle-java-format.version=1.28.0` 覆盖实测通过（26 文件格式违规、无 `IllegalAccessError`）。pom 的 `google-java-format.version` 与本 ADR 的 D3、取舍表已同步。
