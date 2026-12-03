@@ -63,6 +63,7 @@ docs: 补充 Quick Start 国内镜像说明
 ```bash
 ./mvnw clean test       # 必须：Spotless 格式门禁 + 单元/集成测试
 ./mvnw clean verify     # 完整验收：测试 + JaCoCo 60% 覆盖率门禁
+sh hooks/tests/post-commit-test.sh  # 修改 Hook 时必须：Shell 自动化测试
 ```
 
 说明：
@@ -107,6 +108,7 @@ docs: 补充 Quick Start 国内镜像说明
 - [ ] 提交信息与 PR 标题遵循 Conventional Commits
 - [ ] `./mvnw clean test` 通过
 - [ ] `./mvnw clean verify` 通过，覆盖率不低于 60%
+- [ ] 修改 Hook 时，`sh hooks/tests/post-commit-test.sh` 通过
 - [ ] 新增依赖或插件已有 ADR，白名单已同步
 - [ ] 未引入密钥、绝对路径或本地运行产物
 - [ ] 相关文档（README、配置说明、ADR）已同步

@@ -7,7 +7,7 @@
 
 项目已有可运行代码与 AGENTS.md，但接手成本过高：
 
-1. `.mvn/maven.config` 写死 `-Dmaven.repo.local=E:/develop/.maven/repo`，AGENTS.md 第 1/2/6 节又把它写成项目约定。任何人 clone 后在无 E: 盘的机器或 Linux CI 上执行构建，本地仓库会被指向一个不存在的绝对路径——直接违反第 7 节红牌「🚩 硬编码密钥或绝对路径」。
+1. `.mvn/maven.config` 曾写死本机 Maven 本地仓库路径，AGENTS.md 第 1/2/6 节又把它写成项目约定。任何人 clone 后在无对应目录的机器或 Linux CI 上执行构建，本地仓库会被指向一个不存在的绝对路径——直接违反第 7 节红牌「🚩 硬编码密钥或绝对路径」。
 2. 无 Maven Wrapper，新开发者必须先自行安装 Maven，且版本不受控。
 3. 无代码格式门禁、无 CI、无 PR/Issue 模板、无 README/CONTRIBUTING，开源协作无入口。
 4. 当前默认分支是 `master`，而常规 CI 约定监听 `main`；直接写 `main` 会导致 CI 永不触发。
@@ -18,7 +18,7 @@
 ### D2 环境隔离（本批落地）
 
 - **删除 `.mvn/maven.config`**。注意：该文件内容按空白切分后直接作为 Maven CLI 参数，不支持 `#` 注释，因此不能"清空成注释文件"，只能删除或留空文件；选择删除。
-- 本地仓库路径交由**不入库**的 `~/.m2/settings.xml` 或 `MAVEN_ARGS` 决定。本机现有 `E:\develop\Java\maven\apache-maven-3.10.2\conf\settings.xml` 已配 `<localRepository>`，无需改动、也不进仓库。
+- 本地仓库路径交由**不入库**的 `~/.m2/settings.xml` 或 `MAVEN_ARGS` 决定。本机 Maven 安装目录下的 `conf/settings.xml` 已配 `<localRepository>`，无需改动、也不进仓库。
 - 引入 **Maven Wrapper**：`org.apache.maven.plugins:maven-wrapper-plugin:3.3.4` 生成，`-Dtype=only-script`（不提交二进制 `maven-wrapper.jar`，出库更干净、无供应链二进制），`-Dmaven=3.10.2` 与本机一致。
 - `.mvn/wrapper/maven-wrapper.properties` 的 `distributionUrl` 使用 **Maven Central 官方地址** `https://repo.maven.apache.org/maven2/...`，而非生成时被本机 mirror 写入的 `maven.aliyun.com`：境外 GitHub-hosted runner 拉阿里云不可控，本机镜像属于环境而非项目约定。
 - 新增 **`.mvn/jvm.config`**，预置 6 个 `--add-exports`（`jdk.compiler/com.sun.tools.javac.{api,code,file,parser,tree,util}`）。原因：google-java-format 依赖 `jdk.compiler` 内部 API，JDK 16+ 的 JEP 396 默认强封装会让 Spotless 在 JDK 17 上抛 `IllegalAccessError`。放入 `.mvn/jvm.config` 可随仓库走，对 `./mvnw`、IDE、CI 同时生效，不要求贡献者配 `MAVEN_OPTS`。该文件**不能写注释**（Maven 会把它当 JVM 参数传给 `java` 导致启动失败），故只保留 6 行裸参数。
@@ -68,7 +68,7 @@
 
 ## 验收标准（引用项目条款）
 
-1. **AGENTS.md 第 7 节**：仓库内不得出现硬编码绝对路径 —— `grep -rn "E:/develop\|E:\\\\develop" .mvn/ AGENTS.md` 无命中。
+1. **AGENTS.md 第 7 节**：仓库内不得出现硬编码绝对路径——检查版本控制文件中的盘符路径及开发者工作区路径，无命中。
 2. **AGENTS.md 第 3 节**：单元测试覆盖率不低于 60% —— `./mvnw clean verify` 中 JaCoCo `check` 通过（第 ③ 批后仍须通过）。
 3. **AGENTS.md 第 4 节**：Conventional Commits、每次提交只做一件事 —— 本批按 `chore` / `docs` / `style` / `ci` 分笔提交。
 4. **AGENTS.md 第 5 节**：新增依赖/插件先写 ADR —— 本 ADR 先于 pom 改动存在。
@@ -81,7 +81,6 @@
 ./mvnw clean test                      # 第 ① 批：13 测试通过、构建成功
 git check-attr eol -- mvnw mvnw.cmd    # lf / crlf
 git ls-files --eol mvnw mvnw.cmd       # i/lf w/lf、i/lf w/crlf
-grep -rn "E:/develop\|E:\\develop" .mvn/ AGENTS.md  # 无命中
 ./mvnw spotless:check                  # 第 ② 批：JDK 17 下应报格式违规，而非 jvm-version 阻断
 ```
 

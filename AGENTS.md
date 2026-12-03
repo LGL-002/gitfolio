@@ -8,10 +8,10 @@
 
 - **项目名**：gitfolio
 - **一句话**：本地优先的个人学习复盘 Agent，采集 Git 变更 + 手动输入，经 LLM 总结后写入 SQLite 与 Markdown 知识库。
-- **技术栈**：Java 17、Spring Boot 3.2+、MyBatis-Plus 3.5.x、SQLite（sqlite-jdbc 3.41+）、JGit 6.x、JUnit 5。
+- **技术栈**：Java 17、Spring Boot 3.2+、MyBatis-Plus 3.5.x、SQLite（sqlite-jdbc 3.41+）、JGit 6.x、Jackson 2.x、JUnit 5。
 - **构建工具**：Maven 3.10.2，统一通过 Maven Wrapper（`./mvnw`，Windows 用 `mvnw.cmd`）启动，无需预装 Maven；版本由 `.mvn/wrapper/maven-wrapper.properties` 固定。本地仓库路径由开发者本地环境的 `settings.xml` / `MAVEN_ARGS` 决定，**不写入仓库**（ADR-0008）。
 - **形态**：CLI 为主 + 可选轻量 Web，禁止前端框架与桌面 GUI。
-- **当前能力边界**：Git 采集 → SQLite / Markdown 已可用；**LLM 总结链路规划中、尚未实现**。`capture` 命令不依赖任何 LLM API Key，零配置即可成功执行并写入本地库（已端到端实测）。
+- **当前能力边界**：Git 采集 → SQLite / Markdown 已可用；**OpenAI 兼容 LLM 总结服务已实现为内部 Java Service**，可总结采集记录或手动笔记并写入知识库，但尚未开放独立 CLI，也未编排周报。`capture` 命令不依赖任何 LLM API Key，零配置即可成功执行并写入本地库（已端到端实测）。
 
 ## 2. 目录结构约束
 
@@ -68,14 +68,14 @@ gitfolio/
 ## 5. 依赖白名单
 
 - 只允许引入 `pom.xml` 中已声明的依赖；**新增依赖必须先在 `docs/adr/` 写 ADR 记录理由**，再改 pom。
-- 现有白名单（详见 ADR-0002、ADR-0006）：spring-boot-starter / spring-boot-starter-test / mybatis-plus-spring-boot3-starter / sqlite-jdbc / org.eclipse.jgit / org.projectlombok:lombok（仅 model 层 `@Data`，版本由 parent BOM 管理）。
+- 现有白名单（详见 ADR-0002、ADR-0006、ADR-0009）：spring-boot-starter / spring-boot-starter-json / spring-boot-starter-test / mybatis-plus-spring-boot3-starter / sqlite-jdbc / org.eclipse.jgit / org.projectlombok:lombok（仅 model 层 `@Data`，版本由 parent BOM 管理）。
 - 构建插件（JaCoCo 见 ADR-0005、Spotless 见 ADR-0008）不属于 dependencies 白名单，但同样须**先写 ADR 再改 pom**，并显式钉死版本。
 - Spring AI MCP Server Starter 暂缓引入，作为后续可选项（见 ADR-0001）。
 - 禁止引入前端框架或桌面 GUI 库。
 
 ## 6. 验收命令
 
-全部通过 Maven Wrapper 执行，**不使用裸 `mvn`**：
+Java 构建与测试全部通过 Maven Wrapper 执行，**不使用裸 `mvn`**；Shell 测试直接运行：
 
 ```bash
 ./mvnw clean compile      # 构建（Spotless check 绑定 compile，格式不合规即失败，ADR-0008）
@@ -83,6 +83,7 @@ gitfolio/
 ./mvnw clean verify       # 完整验收：测试 + JaCoCo 60% 覆盖率门禁
 ./mvnw spotless:apply     # 本地一键格式化（提交 style: 基线前执行）
 ./mvnw spring-boot:run    # 运行（或 java -jar target/*.jar）
+sh hooks/tests/post-commit-test.sh  # Hook 自动化测试（CI 同步执行）
 ```
 
 - 统一使用 `./mvnw`（Windows 用 `mvnw.cmd`），版本由 `.mvn/wrapper/maven-wrapper.properties` 固定为 3.10.2，**不依赖开发者预装 Maven**；裸 `mvn` 不得写入文档或脚本。
