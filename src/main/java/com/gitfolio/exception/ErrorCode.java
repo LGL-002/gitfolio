@@ -7,9 +7,11 @@ package com.gitfolio.exception;
  */
 public enum ErrorCode {
   INVALID_ARGUMENT(2, "参数错误"),
+  LLM_CONFIG_INVALID(2, "LLM 配置错误"),
   GIT_CAPTURE_FAILED(3, "Git 采集失败"),
   KNOWLEDGE_WRITE_FAILED(4, "知识库写入失败"),
   DATASOURCE_CONFIG_FAILED(5, "数据源配置失败"),
+  LLM_REQUEST_FAILED(6, "LLM 总结失败"),
   UNKNOWN(1, "未知错误");
 
   private final int exitCode;

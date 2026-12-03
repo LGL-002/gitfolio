@@ -6,3 +6,6 @@ gitfolio:
     base-url: https://api.deepseek.com
     api-key: sk-你的key
     model: deepseek-chat
+    connect-timeout: 10s
+    request-timeout: 60s
+    max-input-chars: 12000

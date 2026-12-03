@@ -40,6 +40,12 @@
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
 
+        <!-- Jackson JSON：LLM Chat Completions 请求/响应序列化（ADR-0009），不引入 Web 容器 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-json</artifactId>
+        </dependency>
+
         <!-- MyBatis-Plus：Spring Boot 3 必须用 spring-boot3 后缀 starter（ADR-0002） -->
         <dependency>
             <groupId>com.baomidou</groupId>
