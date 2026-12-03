@@ -20,6 +20,7 @@
 *.properties text eol=lf
 *.config     text eol=lf
 hooks/*      text eol=lf
+/hooks/tests/*.sh text eol=lf
 
 # 元文件自身也固定 LF：否则本机 core.autocrlf=true 会把它们在工作区转成 CRLF，
 # git 会持续给出 "LF will be replaced by CRLF" 警告。

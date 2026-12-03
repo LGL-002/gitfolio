@@ -35,6 +35,9 @@ jobs:
       - name: Build and test
         run: ./mvnw -B clean test
 
+      - name: Test post-commit hook
+        run: sh hooks/tests/post-commit-test.sh
+
       - name: Upload Surefire reports on failure
         if: failure()
         uses: actions/upload-artifact@v4

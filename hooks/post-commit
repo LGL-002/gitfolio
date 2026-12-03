@@ -2,20 +2,31 @@
 # gitfolio post-commit hook 模板（ADR-0004）。
 # 只做一件事：触发 gitfolio 采集器处理刚提交的变更，逻辑全部在主程序内。
 # 启用方式（在使用的仓库中执行一次）：
-#   git config core.hooksPath /e/develop/Java/workspace/gitfolio/hooks
-# 或者克隆 gitfolio 后在本项目内执行：git config core.hooksPath hooks
+#   git config core.hooksPath hooks
+# 在其他仓库复用时，将 GITFOLIO_HOME 指向本项目的本地目录。
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
-# 关键顺序：先在"触发提交的仓库"里取根路径，再 cd 到 gitfolio。
+# 关键顺序：先在“触发提交的仓库”里取根路径，再定位 gitfolio。
 # 反过来的话 show-toplevel 会解析成 gitfolio 自身，导致采集错仓库（ADR-0004）。
 TARGET_REPO=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 
-# 项目位置优先读 GITFOLIO_HOME；缺省为新工作区路径（避免脚本散落硬编码，ADR-0004）
-GITFOLIO_HOME=${GITFOLIO_HOME:-/e/develop/Java/workspace/gitfolio}
+# 默认使用当前脚本所在的 hooks 目录的父目录，不依赖调用时的当前目录。
+# 显式设置 GITFOLIO_HOME 时，以调用方提供的项目目录为准。
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 0
+GITFOLIO_HOME=${GITFOLIO_HOME:-$(dirname -- "$SCRIPT_DIR")}
 cd "$GITFOLIO_HOME" || exit 0
 
-# Maven 产物带版本号，这里取最新的可执行 jar，避免写死版本（AGENTS.md 禁止硬编码）。
-JAR=$(ls -t target/gitfolio-*.jar 2>/dev/null | head -n 1)
+# Maven 产物带版本号，取最新的可执行 jar；排除 repackage 生成的 .jar.original。
+JAR=
+for candidate in target/gitfolio-*.jar; do
+    [ -f "$candidate" ] || continue
+    case "$candidate" in
+        *.jar.original) continue ;;
+    esac
+    if [ -z "$JAR" ] || [ "$candidate" -nt "$JAR" ]; then
+        JAR=$candidate
+    fi
+done
 if [ -z "$JAR" ]; then
     # 未打包时静默跳过，避免每次 commit 都报错打断提交；打包后自动生效。
     exit 0
