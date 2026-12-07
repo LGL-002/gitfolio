@@ -17,13 +17,14 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 
+
 # LLM（OpenAI 兼容 API，如 DeepSeek）凭证只走环境变量，任何配置文件不落明文。
 # capture 命令不读取这些配置；仅 LLM 总结服务使用（ADR-0009）。
 gitfolio:
   llm:
-    base-url: ${GITFOLIO_LLM_BASE_URL:}
-    api-key: ${GITFOLIO_LLM_API_KEY:}
-    model: ${GITFOLIO_LLM_MODEL:}
+    base-url: ${GITFOLIO_LLM_BASE_URL:https://api.deepseek.com}
+    api-key: ${GITFOLIO_LLM_API_KEY}
+    model: ${GITFOLIO_LLM_MODEL:deepseek-chat}
     connect-timeout: ${GITFOLIO_LLM_CONNECT_TIMEOUT:10s}
     request-timeout: ${GITFOLIO_LLM_REQUEST_TIMEOUT:60s}
     max-input-chars: ${GITFOLIO_LLM_MAX_INPUT_CHARS:12000}

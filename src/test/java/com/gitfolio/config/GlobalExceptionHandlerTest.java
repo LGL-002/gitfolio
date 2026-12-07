@@ -6,6 +6,9 @@ import static org.mockito.Mockito.when;
 
 import com.gitfolio.exception.ErrorCode;
 import com.gitfolio.exception.GitfolioException;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.event.ApplicationFailedEvent;
 
@@ -52,11 +55,43 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void onApplicationEvent_doesNotSwallowException() {
+  void onApplicationEvent_whenUnknownException_printsWithoutExiting() {
     ApplicationFailedEvent event = mock(ApplicationFailedEvent.class);
-    when(event.getException())
-        .thenReturn(new GitfolioException(ErrorCode.KNOWLEDGE_WRITE_FAILED, "写文件失败"));
-    // 监听器只格式化输出，不抛、不吞、不 System.exit。
-    assertDoesNotThrow(() -> handler.onApplicationEvent(event));
+    when(event.getException()).thenReturn(new RuntimeException("意外"));
+
+    PrintStream originalErr = System.err;
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    try {
+      System.setErr(new PrintStream(output, true, StandardCharsets.UTF_8));
+      assertDoesNotThrow(() -> handler.onApplicationEvent(event));
+    } finally {
+      System.setErr(originalErr);
+    }
+
+    String text = output.toString(StandardCharsets.UTF_8);
+    assertTrue(text.contains("错误码 1 [UNKNOWN]"), text);
+    assertTrue(text.contains("意外"), text);
+  }
+
+  @Test
+  void printBusinessException_whenWrapped_printsOnlyReadableMessage() {
+    GitfolioException business =
+        new GitfolioException(ErrorCode.LLM_CONFIG_INVALID, "请设置 GITFOLIO_LLM_BASE_URL");
+    RuntimeException wrapper = new RuntimeException("Application run failed", business);
+
+    PrintStream originalErr = System.err;
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    try {
+      System.setErr(new PrintStream(output, true, StandardCharsets.UTF_8));
+      handler.printBusinessException(wrapper);
+    } finally {
+      System.setErr(originalErr);
+    }
+
+    String text = output.toString(StandardCharsets.UTF_8);
+    assertTrue(text.contains("错误码 2 [LLM_CONFIG_INVALID]"), text);
+    assertTrue(text.contains("GITFOLIO_LLM_BASE_URL"), text);
+    assertFalse(text.contains("Application run failed"), text);
+    assertFalse(text.contains("at "), "预期业务异常不应打印堆栈");
   }
 }

@@ -107,13 +107,13 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
 
   private void validateConfiguration() {
     if (properties.getBaseUrl() == null || properties.getBaseUrl().isBlank()) {
-      throw new GitfolioException(ErrorCode.LLM_CONFIG_INVALID, "未配置 gitfolio.llm.base-url");
+      throw missingConfiguration("GITFOLIO_LLM_BASE_URL", "gitfolio.llm.base-url");
     }
     if (properties.getApiKey() == null || properties.getApiKey().isBlank()) {
-      throw new GitfolioException(ErrorCode.LLM_CONFIG_INVALID, "未配置 gitfolio.llm.api-key");
+      throw missingConfiguration("GITFOLIO_LLM_API_KEY", "gitfolio.llm.api-key");
     }
     if (properties.getModel() == null || properties.getModel().isBlank()) {
-      throw new GitfolioException(ErrorCode.LLM_CONFIG_INVALID, "未配置 gitfolio.llm.model");
+      throw missingConfiguration("GITFOLIO_LLM_MODEL", "gitfolio.llm.model");
     }
     if (properties.getConnectTimeout() == null
         || properties.getConnectTimeout().isZero()
@@ -127,6 +127,12 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
       throw new GitfolioException(
           ErrorCode.LLM_CONFIG_INVALID, "gitfolio.llm.request-timeout 必须大于 0");
     }
+  }
+
+  private GitfolioException missingConfiguration(String environmentVariable, String property) {
+    return new GitfolioException(
+        ErrorCode.LLM_CONFIG_INVALID,
+        "未配置 " + property + "；请设置环境变量 " + environmentVariable + " 后重试");
   }
 
   private URI endpoint() {
