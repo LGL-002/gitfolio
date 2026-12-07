@@ -1,11 +1,13 @@
 name: CI
 
-# D1（ADR-0008）：当前默认分支为 master，同时监听 main + master，暂不改默认分支。
+# 分支模型：长期分支 master（稳定/发布）+ develop（日常开发）。
+# CI 在 push 与 pull_request 上覆盖两条长期分支；main 保留监听仅为兼容 ADR-0008 D1 的历史配置，
+# 待约定层（ADR / CONTRIBUTING）同步后再决定是否摘除。
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, develop]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, develop]
 
 # 最小权限：CI 只读仓库，不写回内容。
 permissions:
