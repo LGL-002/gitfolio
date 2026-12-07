@@ -11,7 +11,7 @@
 - **技术栈**：Java 17、Spring Boot 3.2+、MyBatis-Plus 3.5.x、SQLite（sqlite-jdbc 3.41+）、JGit 6.x、Jackson 2.x、JUnit 5。
 - **构建工具**：Maven 3.10.2，统一通过 Maven Wrapper（`./mvnw`，Windows 用 `mvnw.cmd`）启动，无需预装 Maven；版本由 `.mvn/wrapper/maven-wrapper.properties` 固定。本地仓库路径由开发者本地环境的 `settings.xml` / `MAVEN_ARGS` 决定，**不写入仓库**（ADR-0008）。
 - **形态**：CLI 为主 + 可选轻量 Web，禁止前端框架与桌面 GUI。
-- **当前能力边界**：Git 采集 → SQLite / Markdown 已可用；**OpenAI 兼容 LLM 总结服务已实现为内部 Java Service**，可总结采集记录或手动笔记并写入知识库，但尚未开放独立 CLI，也未编排周报。`capture` 命令不依赖任何 LLM API Key，零配置即可成功执行并写入本地库（已端到端实测）。
+- **当前能力边界**：Git 采集 → SQLite / Markdown 已可用；**OpenAI 兼容 LLM 总结服务已实现**，可通过 `summarize --repo <path> --latest` 总结最新采集记录，或通过 `weekly --repo <path> [--days N]` 将多条采集记录与手动笔记编排为学习周报并写入知识库。手动笔记可通过 `note --content <文本>` 或 `note --file <UTF-8文件>` 写入（来源可选，默认 `cli`），手动笔记总结仍为内部 Java Service。`capture` 命令不依赖任何 LLM API Key，零配置即可成功执行并写入本地库（已端到端实测）。
 
 ## 2. 目录结构约束
 
@@ -96,3 +96,29 @@ sh hooks/tests/post-commit-test.sh  # Hook 自动化测试（CI 同步执行）
 - 🚩 在 Controller/Command 层直接写 SQL 或业务逻辑。
 - 🚩 未经 ADR 新增依赖。
 - 🚩 跳过测试直接提交。
+
+## 8. 变更审计（强制）
+
+每次任务只要**产生了文件写入**（代码、配置、脚本、文档、迁移脚本都算），结束前必须向
+[`docs/AI_CHANGELOG.md`](docs/AI_CHANGELOG.md) 追加一条记录；纯只读分析可记录为「无文件改动」。
+本机制只约束本仓库，不跨项目复用其他项目的审计约定。
+
+固定格式（字段不可省略）：
+
+```
+### #编号 · YYYY-MM-DD · 一句话标题
+- 你的要求：
+- 改动：
+- 影响范围：
+- 如何验证：
+- 遗留：
+```
+
+规则：
+
+- 一条任务一条记录，**不改写历史条目**；发现写错就追加一条更正记录。
+- 编号连续递增，标题写用户能看懂的话，不要只写类名。
+- 「改动」须列到文件级，并说明对运行时行为的影响（有影响 / 无影响）。
+- 「如何验证」须是可执行命令或明确操作步骤，不能写「已验证」。
+- 涉及代码的改动，「如何验证」至少包含第 6 节的对应验收命令。
+- 记录是交付的一部分：**没写审计日志，任务不算完成**。
