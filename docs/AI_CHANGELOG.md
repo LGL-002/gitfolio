@@ -54,6 +54,29 @@ git diff --stat               # 只看每个文件改了多少行
 
 ## 三、变更记录（最新在上）
 
+### #009 · 2026-12-08 · 重建 Git 分支管理：main 删除、双 ruleset、9 笔功能提交经 PR 落地 develop
+- **你的要求**：「重新实现 GitHub 的 master/develop 分支管理」「走 A，按 PR 流程来」——在网页端完成 main 删除、master/develop 两条 ruleset，本地提交 #007/#008 改动后从远端对齐，将本地 9 笔功能提交通过 PR 合入 develop。
+- **改动**：
+  - **网页端（用户操作，本地无对应文件）**：LICENSE 经 PR #1 合入 master；删除 main 分支；建立 protect-master（严：PR + status check + up-to-date + linear history + 仅 Squash + 禁强推/删）与 protect-develop（宽：PR + status check + 禁强推/删）；从 master 建 develop 分支。
+  - **本地 Git 历史操作（无文件内容改动）**：`git -c http.sslVerify=false fetch --prune origin` 对齐远端（注：本机 Schannel 吊销检查失败，需命令级关闭 sslVerify，不写全局配置）；本地 9 笔 rebase 到远端 master 之上；推 `bootstrap/sync-9` 不受保护分支；网页开 PR #2（base=develop, compare=bootstrap/sync-9），CI `Build & Test (JDK 17)` 通过后 squash 合并为 `82a7b78`；本地 develop `reset --hard origin/develop` 对齐；`fetch --prune` 清理 origin/main 与 origin/bootstrap/sync-9。
+  - [docs/AI_CHANGELOG.md](AI_CHANGELOG.md)：追加本条审计。
+- **影响范围**：无源码、pom、配置改动；仅改变分支拓扑与提交历史。develop 现含全部 9 笔功能提交（squash 为单笔 #2），master 仍停在 `160a637`（LICENSE + 旧提交，不含功能代码）。两条 ruleset 生效，直推 master/develop 会被 GH013 拒绝，须经 PR + CI。
+- **如何验证**：
+  ```bash
+  git -c http.sslVerify=false fetch --prune origin
+  git log --oneline -2 origin/develop              # 期望 82a7b78 feat: 同步本地 9 笔功能提交到 develop (#2)
+  git rev-parse develop origin/develop             # 两者应一致
+  git branch -r                                   # 期望无 origin/main、origin/bootstrap/sync-9
+  git -c http.sslVerify=false push origin master   # 期望被 GH013 拒绝（ruleset 生效证据）
+  ```
+  网页端确认：PR #2 为 merged、Checks 全绿；`Settings → Branches` 与 `Settings → Rulesets` 状态如预期。
+- **遗留**：
+  1. **master 仍是空壳**：远程 master（`160a637`）不含 9 笔功能代码，develop 才有。若 master 代表"稳定发布"，需决定何时把 develop 的内容经 PR 合入 master（release 动作）；当前 master 与 develop 内容不同步，待用户决策。
+  2. 本地 `master` 分支（`7743b9a`）含 9 笔旧提交、`ahead origin/master 9`，与 squash 后的 develop 历史分叉。待 master 是否重置到 origin/master 或保留，取决于上条决策。
+  3. `origin/LGL-002-patch-1`（LICENSE PR 临时分支）仍在远端，可在网页删除。
+  4. `.vscode/` 仍未决定入库或加 `.gitignore`。
+  5. 本机 Schannel 证书吊销检查失败是长期隐患：每次 git 网络操作需带 `http.sslVerify=false`，或改用代理/CA 配置彻底修复（属本机环境，不入库）。
+
 ### #008 · 2026-12-08 · 同步 CONTRIBUTING.md 分支约定，消除与 develop 模型的冲突
 - **你的要求**：「先修 CONTRIBUTING.md 那两处，别留坑」——承接 #007 遗留，修正第 16 行"从 master 创建分支"与第 33 行"CI 同时监听 main 与 master"两处过时表述。
 - **改动**：
