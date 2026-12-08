@@ -12,13 +12,15 @@
 - 数据库路径、知识库目录均可通过环境变量配置。
 - post-commit hook 模板、CLI 全局异常出口（统一错误信息与退出码）。
 - Markdown 知识库落盘与手动输入作为内部 Java 服务提供，暂未开放独立 CLI 子命令。
-- OpenAI 兼容 LLM 总结服务：可将采集记录或手动笔记总结为中文 Markdown，并通过内容指纹去重后写入知识库。
+- `summarize --repo <path> --latest`：总结指定仓库最新一条采集记录，生成中文 Markdown 并通过内容指纹去重后写入知识库。
+- `weekly --repo <path> [--days N]`：将指定时间范围内的多条采集记录与手动笔记编排为学习周报，默认最近 7 天。
+- `note --content <文本> [--source <来源>]` 或 `note --file <UTF-8文件> [--source <来源>]`：将手动笔记写入 SQLite，无需 LLM Key。
+- 手动笔记总结作为内部 Java 服务提供。
 
 **规划中**
 
-- 将多条采集记录与手动笔记编排为周报和学习复盘。
 - 飞书云文档 MCP 同步。
-- 为 LLM 总结与知识库操作开放独立 CLI 子命令。
+- 按笔记 ID 总结、知识库查询等更多 CLI 子命令。
 
 > **无需 LLM 配置即可体验**：`capture` 不依赖任何 LLM API Key。未配置密钥时，它仍能成功执行 Git 采集、写入本地 SQLite 并输出成功日志；该行为已完成端到端验证。
 
@@ -31,13 +33,13 @@ flowchart LR
     D[手动输入] --> C
     B -.->|LlmSummaryService| F[Markdown 知识库]
     D -.->|LlmSummaryService| F
-    B -.->|规划中| E[学习复盘 / 周报]
-    D -.-> E
-    E -.-> F
+    B -->|weekly 周报编排| E[学习复盘 / 周报]
+    D --> E
+    E --> F
     F -.->|规划中| G[飞书云文档]
 ```
 
-实线是当前可用链路，虚线表示服务已具备但自动编排尚未接入，或能力仍在规划中。`LlmSummaryService` 已能完成“LLM 总结 → 自动写知识库”，当前通过 Java Service 调用；周报编排与 CLI 入口仍在规划中。
+实线是当前可用链路，虚线表示服务已具备但自动编排尚未接入，或能力仍在规划中。`summarize` CLI 已接通“最新采集记录 → LLM 总结 → 自动写知识库”；`weekly` CLI 已接通“多条采集记录 + 手动笔记 → 周报 → 知识库”。
 
 ## Quick Start
 
@@ -94,9 +96,52 @@ java -jar target/gitfolio-0.1.0-SNAPSHOT.jar capture --repo .
 
 调用后会生成包含“摘要 / 关键要点 / 后续建议”的中文 Markdown，并写入 `knowledge_doc` 表及知识库目录；内容 MD5 重复时返回 `saved=false`，不重复落盘。
 
-配置 `GITFOLIO_LLM_BASE_URL`、`GITFOLIO_LLM_API_KEY`、`GITFOLIO_LLM_MODEL` 后即可由 Java 服务调用。该服务会把提交信息或手动笔记发送到所配置的供应商，请仅输入愿意外发的内容；采集记录提示词不会包含本地仓库绝对路径。本期尚未新增 `summarize` CLI 命令，`capture` 仍保持零 LLM 配置运行。
+### 通过 CLI 总结最新提交
+
+先采集，再总结：
+
+```bash
+java -jar target/gitfolio-0.1.0-SNAPSHOT.jar capture --repo .
+java -jar target/gitfolio-0.1.0-SNAPSHOT.jar summarize --repo . --latest
+```
+
+`summarize` 会按规范化仓库路径读取最后写入的采集记录，输出总结主题、Markdown 正文和保存结果；内容 MD5 重复时不会重复写库或落盘。没有采集记录时会提示先执行 `capture`，缺少 `--repo`、`--latest` 或存在未知参数时返回参数错误（退出码 2）。
+
+使用真实供应商前，在本机配置以下环境变量（占位符需替换，勿提交真实密钥）：
+
+```bash
+export GITFOLIO_LLM_BASE_URL="https://api.deepseek.com"
+export GITFOLIO_LLM_API_KEY="<你的 API Key>"
+export GITFOLIO_LLM_MODEL="deepseek-chat"
+```
+
+然后重新执行上面的 `summarize` 命令，确认输出 Markdown、退出码为 0，并检查 `data/knowledge/` 与 SQLite 的 `knowledge_doc` 表。若提示 `LLM_CONFIG_INVALID`，按详情中的环境变量名称补齐配置后重试，无需重新采集。该服务会把提交信息或手动笔记发送到所配置的供应商，请仅输入愿意外发的内容；采集记录提示词不会包含本地仓库绝对路径。`capture` 仍保持零 LLM 配置运行。
 
 技术取舍见 [ADR-0009](docs/adr/0009-LLM总结服务.md)。
+
+### 录入手动笔记
+
+```bash
+# 短笔记：来源默认 cli
+java -jar target/gitfolio-0.1.0-SNAPSHOT.jar note --content "今天学习了 PostGIS 空间索引" --source study
+
+# 多行笔记：读取 UTF-8 文件
+java -jar target/gitfolio-0.1.0-SNAPSHOT.jar note --file notes/spatial-index.md
+```
+
+两种输入方式互斥。内容最多 12000 字符、来源最多 100 字符；空内容或参数错误返回退出码 2。命令只写 SQLite，不调用 LLM，也不隐式生成总结。保存后可执行 `weekly --repo .`，将对应时间范围内的笔记纳入周报。技术取舍见 [ADR-0011](docs/adr/0011-手动笔记CLI.md)。
+
+### 生成学习周报
+
+```bash
+# 汇总当前仓库最近 7 天的采集记录与手动笔记
+java -jar target/gitfolio-0.1.0-SNAPSHOT.jar weekly --repo .
+
+# 自定义时间范围（1～365 天）
+java -jar target/gitfolio-0.1.0-SNAPSHOT.jar weekly --repo . --days 14
+```
+
+周报输出“本周摘要 / 关键进展 / 问题与风险 / 下周计划”，并写入知识库。`--repo` 仅用于筛选 Git 采集记录；手动笔记没有仓库归属，会汇总同一时间范围内的全部笔记。没有可用数据时不会调用 LLM。技术取舍见 [ADR-0010](docs/adr/0010-学习周报编排.md)。
 
 ## Git Hook（可选）
 
@@ -150,9 +195,10 @@ gitfolio/
 - [ADR-0007：CLI 全局异常处理](docs/adr/0007-CLI全局异常处理.md)
 - [ADR-0008：工程标准化与 DevEx 资产](docs/adr/0008-工程标准化与DevEx资产.md)
 - [ADR-0009：OpenAI 兼容 LLM 总结服务](docs/adr/0009-LLM总结服务.md)
+- [ADR-0010：学习周报编排](docs/adr/0010-学习周报编排.md)
+- [ADR-0011：手动笔记 CLI](docs/adr/0011-手动笔记CLI.md)
 
 ## 路线图
 
-1. 将多条采集记录与手动输入合成为周报和学习复盘。
-2. 打通 Markdown 知识库与飞书云文档同步。
-3. 为 LLM 总结与知识库操作开放独立 CLI 子命令。
+1. 打通 Markdown 知识库与飞书云文档同步。
+2. 开放按笔记 ID 总结、知识库查询等更多 CLI 子命令。

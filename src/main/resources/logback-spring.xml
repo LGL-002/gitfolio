@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <!-- 业务异常由 CLI 统一输出，避免 Spring 附加通用 debug 提示误导排障。 -->
+  <logger name="org.springframework.boot.context.logging.ConditionEvaluationReportLogger" level="OFF" />
+</configuration>

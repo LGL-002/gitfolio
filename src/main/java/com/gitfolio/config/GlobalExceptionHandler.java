@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * <p>为什么同时遍历 cause 链：Spring Boot 会把 Runner 抛出的异常包一层再发布事件， 只检查顶层异常会漏掉真正的 GitfolioException，导致错误码退化为
  * UNKNOWN。
  *
- * <p>本类不 catch、不吞异常：异常仍由 Spring Boot 继续处理并完成上下文清理。
+ * <p>本类不 catch、不吞未知异常；业务异常由本类输出简洁信息并在上下文关闭后结束进程。
  */
 @Component
 public class GlobalExceptionHandler
@@ -31,29 +31,47 @@ public class GlobalExceptionHandler
   @Override
   public void onApplicationEvent(ApplicationFailedEvent event) {
     Throwable exception = event.getException();
+    // 预期内的业务异常在 Spring 记录堆栈前结束进程；ApplicationFailedEvent 发布时上下文已关闭。
+    if (findGitfolioException(exception) != null) {
+      printBusinessException(exception);
+      System.exit(getExitCode(exception));
+      return;
+    }
     ErrorCode code = resolve(exception);
     System.err.printf(
         "[gitfolio] 错误码 %d [%s] %s%n", code.getExitCode(), code.name(), code.getDescription());
     System.err.printf("[gitfolio] 详情: %s%n", rootMessage(exception));
-    // 保留 cause 摘要，方便定位但不刷屏；不重新抛出，也不吞掉。
-    Throwable cause = exception.getCause();
-    if (cause != null && cause != exception) {
-      System.err.printf("[gitfolio] 原因: %s%n", cause.toString());
-    }
   }
 
-  /** 沿 cause 链查找 GitfolioException；找不到则按未知错误兜底。 */
-  private ErrorCode resolve(Throwable exception) {
+  /** 输出预期内的业务异常；由 CLI 入口在容器清理完成后调用。 */
+  public void printBusinessException(Throwable exception) {
+    GitfolioException businessException = findGitfolioException(exception);
+    if (businessException == null) {
+      return;
+    }
+    ErrorCode code = businessException.getErrorCode();
+    System.err.printf(
+        "[gitfolio] 错误码 %d [%s] %s%n", code.getExitCode(), code.name(), code.getDescription());
+    System.err.printf("[gitfolio] 详情: %s%n", businessException.getMessage());
+  }
+
+  private GitfolioException findGitfolioException(Throwable exception) {
     Throwable current = exception;
     int depth = 0;
-    while (current != null && depth < 16) { // 防止异常链成环导致死循环
+    while (current != null && depth < 16) {
       if (current instanceof GitfolioException gitfolioException) {
-        return gitfolioException.getErrorCode();
+        return gitfolioException;
       }
       current = current.getCause();
       depth++;
     }
-    return ErrorCode.UNKNOWN;
+    return null;
+  }
+
+  /** 沿 cause 链查找 GitfolioException；找不到则按未知错误兜底。 */
+  private ErrorCode resolve(Throwable exception) {
+    GitfolioException businessException = findGitfolioException(exception);
+    return businessException == null ? ErrorCode.UNKNOWN : businessException.getErrorCode();
   }
 
   /** 取最内层 cause 的消息作为详情（外层常是 "Application run failed" 之类的包装）。 */
