@@ -13,15 +13,16 @@
 
 ## 2. 分支命名
 
-从 `master` 创建分支，使用小写字母、数字与连字符：
+日常开发从 `develop` 创建分支；仅修复线上问题时，从 `master` 创建 `hotfix/`。分支名使用小写字母、数字与连字符：
 
 | 类型 | 用途 | 示例 |
 | --- | --- | --- |
-| `feat/` | 新功能 | `feat/incremental-capture` |
-| `fix/` | 缺陷修复 | `fix/hook-jar-matching` |
+| `feat/` | 新功能（从 develop） | `feat/incremental-capture` |
+| `fix/` | 缺陷修复（从 develop） | `fix/hook-jar-matching` |
 | `docs/` | 文档 | `docs/quick-start` |
 | `refactor/` | 重构 | `refactor/capture-service` |
 | `test/` | 测试 | `test/capture-edge-cases` |
+| `hotfix/` | 线上紧急修复（从 master） | `hotfix/llm-timeout` |
 | `chore/` | 构建与工具链 | `chore/update-wrapper` |
 | `ci/` | 持续集成 | `ci/add-coverage-gate` |
 | `style/` | 纯格式化 | `style/format-baseline` |
@@ -30,7 +31,7 @@
 git switch -c feat/incremental-capture
 ```
 
-CI 同时监听 `main` 与 `master`，当前默认分支仍为 `master`。
+长期分支为 `master`（稳定/发布）与 `develop`（日常集成），默认分支为 `master`。CI 同时监听这两条分支；`main` 是建库时的初始分支，已随 LICENSE 迁入 master 后删除。
 
 ## 3. Conventional Commits（强制）
 

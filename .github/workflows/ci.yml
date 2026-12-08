@@ -1,13 +1,13 @@
 name: CI
 
 # 分支模型：长期分支 master（稳定/发布）+ develop（日常开发）。
-# CI 在 push 与 pull_request 上覆盖两条长期分支；main 保留监听仅为兼容 ADR-0008 D1 的历史配置，
-# 待约定层（ADR / CONTRIBUTING）同步后再决定是否摘除。
+# main 是建库时的默认分支，仅有 LICENSE 一份文件；LICENSE 已迁入 master，main 随之删除，
+# 故此处不再监听 main，只覆盖现存的两条长期分支。
 on:
   push:
-    branches: [main, master, develop]
+    branches: [master, develop]
   pull_request:
-    branches: [main, master, develop]
+    branches: [master, develop]
 
 # 最小权限：CI 只读仓库，不写回内容。
 permissions:

@@ -44,7 +44,7 @@ git diff --stat               # 只看每个文件改了多少行
 | `docs/AI_CHANGELOG.md` | 变更审计 | 本文件，强制追加 |
 | `data/` | 运行输出 | SQLite 与 Markdown 知识库，路径必须可配置 |
 | `hooks/` | Git hook | 含 `tests/post-commit-test.sh` |
-| `.github/workflows/ci.yml` | CI | GitHub Actions，监听 main + master |
+| `.github/workflows/ci.yml` | CI | GitHub Actions，监听 master + develop |
 | `.mvn/wrapper/maven-wrapper.properties` | 构建 | 固定 Maven 3.10.2 |
 | `pom.xml` | 构建 | 依赖白名单、JaCoCo、Spotless |
 | `mvnw` / `mvnw.cmd` | 构建入口 | Maven Wrapper，无需预装 Maven |
@@ -53,6 +53,40 @@ git diff --stat               # 只看每个文件改了多少行
 ---
 
 ## 三、变更记录（最新在上）
+
+### #008 · 2026-12-08 · 同步 CONTRIBUTING.md 分支约定，消除与 develop 模型的冲突
+- **你的要求**：「先修 CONTRIBUTING.md 那两处，别留坑」——承接 #007 遗留，修正第 16 行"从 master 创建分支"与第 33 行"CI 同时监听 main 与 master"两处过时表述。
+- **改动**：
+  - [CONTRIBUTING.md](CONTRIBUTING.md) 第 2 节：第 16 行改为"日常开发从 `develop` 创建分支；仅修复线上问题时从 `master` 创建 `hotfix/`"；类型表新增 `hotfix/` 一行、`feat/` 与 `fix/` 用途补注"（从 develop）"；第 33 行改为"长期分支 master + develop，CI 同时监听这两条，main 已删除"。**对运行时行为无影响**：纯文档，不动任何代码、配置与 CI。
+  - [docs/AI_CHANGELOG.md](AI_CHANGELOG.md)：追加本条审计。
+- **影响范围**：仅文档表述，与 #007 已落地的 CI 配置（`branches: [master, develop]`）及网页端双 ruleset 保护保持一致。不改变任何构建、测试或运行时行为。
+- **如何验证**：
+  ```bash
+  sed -n '14,36p' CONTRIBUTING.md   # 期望：从 develop 创建、含 hotfix/ 行、CI 监听这两条
+  node -e "const t=require('fs').readFileSync('CONTRIBUTING.md','utf8'); if(t.includes('从 \`master\` 创建分支')||t.includes('CI 同时监听 \`main\` 与 \`master\`'))process.exit(1); if(!t.includes('从 \`develop\` 创建分支')||!t.includes('hotfix/')||!t.includes('CI 同时监听这两条分支'))process.exit(1); console.log('PASS');"   # 已执行，退出码 0（PASS）
+  ```
+- **遗留**：
+  1. develop 分支仍尚未创建，文档已按"存在 develop"表述；待从 master 建 develop 并推送后，文档与工具层才完全对齐。
+  2. 本地 `master` 为 `ahead 8, behind 1`，远程 master 因 LICENSE PR 又前进一笔，待 `git fetch` 后对齐。
+  3. 本轮与 #007 的本地改动均未提交 Git，待用户决定是否提交。
+
+### #007 · 2026-12-08 · 移除 CI 对已删除 main 分支的监听
+- **你的要求**：网页端已删除 main 分支（其唯一文件 LICENSE 已通过 PR 合入 master），要求同步修改本地 `ci.yml`，去掉对 main 的监听。
+- **改动**：
+  - [.github/workflows/ci.yml](../.github/workflows/ci.yml)：`push` 与 `pull_request` 的 `branches` 由 `[main, master, develop]` 改为 `[master, develop]`（两处）；同步重写分支模型注释，说明 main 删除缘由。**对运行时行为无影响**：仅改 CI 触发分支，不动 Java 源码、pom、配置与建表脚本。
+  - [docs/AI_CHANGELOG.md](AI_CHANGELOG.md)：文件地图中 ci.yml 描述"监听 main + master"更新为"监听 master + develop"；追加本条审计。
+  - 分支保护（两条 ruleset：master 严 / develop 宽）、LICENSE 迁移 PR、main 删除均在 GitHub 网页端完成，本地无对应文件改动。
+- **影响范围**：main 上的 push/PR 不再触发 CI（该分支已不存在，无实际影响）；master 与 develop 触发行为不变。分支保护规则现保护 master 与 develop 两条长期分支，develop 分支本地尚未创建，待后续从 master 建立。
+- **如何验证**：
+  ```bash
+  grep -n "branches:" .github/workflows/ci.yml   # 期望两处均为 [master, develop]
+  node -e "const t=require('fs').readFileSync('.github/workflows/ci.yml','utf8'); const m=t.match(/branches: \[(.*?)\]/g); if(!m||m.length!==2||!m.every(s=>s.includes('master')&&s.includes('develop')&&!s.includes('main')))process.exit(1);"   # 已执行，退出码 0（PASS）
+  ```
+  网页端确认：`Settings → Branches` 仅剩 master（develop 待建）；`Settings → Rulesets` 有 protect-master / protect-develop 两条且已启用。
+- **遗留**：
+  1. `CONTRIBUTING.md` 第 16 行"从 master 创建分支"应改为 develop、第 33 行"CI 同时监听 main 与 master"已过时，待约定层同步处理（本轮未动）。
+  2. 本地 `master` 为 `ahead 8, behind 1`；远程 master 因 LICENSE PR 又前进一笔，需 `git fetch` 后处理对齐（rebase 或 merge 待定）。
+  3. develop 分支尚未创建；`origin/main` 本地引用需 `git fetch --prune` 清理。
 
 ### #006 · 2026-12-07 · 分 8 笔提交全部未提交改动，消除 reset 抹掉成果的风险
 
