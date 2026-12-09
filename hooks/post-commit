@@ -1,5 +1,5 @@
 #!/bin/sh
-# gitfolio post-commit hook 模板（ADR-0004）。
+# gitfolio post-commit hook 模板（ADR-0004 / ADR-0015）。
 # 只做一件事：触发 gitfolio 采集器处理刚提交的变更，逻辑全部在主程序内。
 # 启用方式（在使用的仓库中执行一次）：
 #   git config core.hooksPath hooks
@@ -32,4 +32,34 @@ if [ -z "$JAR" ]; then
     exit 0
 fi
 
-java -jar "$JAR" capture --repo "$TARGET_REPO" >/dev/null 2>&1 || true
+# ADR-0015：采集失败不再完全静默，但也不阻断提交。
+# 用临时文件捕获输出：成功时丢弃；失败时写本地日志 + stderr 一句提示，退出码仍为 0。
+# 日志路径不硬编码：默认落在 GITFOLIO_HOME/data 下，可用 GITFOLIO_CAPTURE_LOG 覆盖（AGENTS.md 第 7 节）。
+# 临时文件也放在 GITFOLIO_HOME/data：既避免硬编码系统临时目录，也规避 Windows 下 mktemp 返回带盘符路径的兼容问题。
+DATA_DIR="$GITFOLIO_HOME/data"
+mkdir -p "$DATA_DIR" 2>/dev/null || exit 0
+CAPTURE_TMP="$DATA_DIR/.capture-hook-output.$$"
+: > "$CAPTURE_TMP" 2>/dev/null || exit 0
+# trap 保证任何退出路径都清理临时文件；不修改调用方的 trap。
+trap 'rm -f "$CAPTURE_TMP"' EXIT HUP INT TERM
+
+java -jar "$JAR" capture --repo "$TARGET_REPO" >"$CAPTURE_TMP" 2>&1
+CAPTURE_STATUS=$?
+if [ "$CAPTURE_STATUS" -eq 0 ]; then
+    exit 0
+fi
+
+CAPTURE_LOG=${GITFOLIO_CAPTURE_LOG:-"$GITFOLIO_HOME/data/capture-hook.log"}
+CAPTURE_LOG_DIR=$(dirname -- "$CAPTURE_LOG")
+mkdir -p "$CAPTURE_LOG_DIR" 2>/dev/null || exit 0
+
+# 写日志失败也不能阻断提交：整段吞掉 mkdir / 写入异常，保证 hook 永远返回 0。
+{
+    printf '[%s] capture failed exit=%s repo=%s\n' \
+        "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$CAPTURE_STATUS" "$TARGET_REPO"
+    # 只留前 40 行，避免异常堆栈把日志撑爆；错误详情仅落盘，不回显到提交终端。
+    sed -n '1,40p' "$CAPTURE_TMP"
+} >>"$CAPTURE_LOG" 2>/dev/null || exit 0
+
+printf '[gitfolio] 采集失败（退出码 %s），详情见 %s\n' "$CAPTURE_STATUS" "$CAPTURE_LOG" >&2
+exit 0
