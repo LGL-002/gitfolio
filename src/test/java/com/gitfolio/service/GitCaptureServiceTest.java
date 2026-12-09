@@ -71,6 +71,8 @@ class GitCaptureServiceTest {
     assertEquals(0, record.getDeletions());
     assertEquals("init: add Main", record.getMessage());
     assertNull(record.getParentHash(), "根提交没有父节点");
+    // ADR-0014：新采集记录显式带 active 状态，Service 行为不依赖 schema 默认值。
+    assertEquals(CaptureGovernanceService.STATUS_ACTIVE, record.getStatus());
   }
 
   @Test

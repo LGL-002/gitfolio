@@ -71,5 +71,16 @@ class SchemaIntegrationTest {
     note.setSource("test");
     note.setCreatedAt("2026-12-01T00:00:00");
     assertEquals(1, manualNoteMapper.insert(note), "应能写入 manual_note 表");
+
+    // ADR-0012：新库直接带 status/updated_at 列，默认值 active；周报查询只返回 active。
+    ManualNote stored = manualNoteMapper.selectById(note.getId());
+    assertEquals("active", stored.getStatus(), "新建笔记默认 active");
+    assertNull(stored.getUpdatedAt());
+    assertTrue(
+        manualNoteMapper.findActiveSince("2026-12-01T00:00:00", "active").stream()
+            .anyMatch(n -> "hello".equals(n.getContent())));
+    assertTrue(
+        manualNoteMapper.findActiveSince("2026-12-01T00:00:00", "archived").isEmpty(),
+        "active-only 查询应过滤掉其他状态");
   }
 }

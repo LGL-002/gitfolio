@@ -43,8 +43,9 @@ class WeeklyReviewServiceTest {
   @Test
   void generate_whenMultipleSources_queriesRangeAndCombinesPrompt() {
     String normalized = Path.of("repo").toAbsolutePath().normalize().toString();
-    when(captureRecordMapper.findSince(eq(normalized), anyString())).thenReturn(List.of(capture()));
-    when(manualNoteMapper.findSince(anyString())).thenReturn(List.of(note()));
+    when(captureRecordMapper.findSinceActive(eq(normalized), anyString(), anyString()))
+        .thenReturn(List.of(capture()));
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of(note()));
     when(llmClient.complete(anyString(), anyString())).thenReturn("## 本周摘要\n完成周报。");
     when(knowledgeService.save(anyString(), anyString(), eq("weekly"), isNull())).thenReturn(true);
 
@@ -52,8 +53,11 @@ class WeeklyReviewServiceTest {
 
     assertTrue(result.saved());
     ArgumentCaptor<String> since = ArgumentCaptor.forClass(String.class);
-    verify(captureRecordMapper).findSince(eq(normalized), since.capture());
-    verify(manualNoteMapper).findSince(since.getValue());
+    verify(captureRecordMapper)
+        .findSinceActive(
+            eq(normalized), since.capture(), eq(CaptureGovernanceService.STATUS_ACTIVE));
+    // ADR-0012 D5：周报只查 active 笔记，状态由 Service 传常量而非用户输入。
+    verify(manualNoteMapper).findActiveSince(since.getValue(), ManualNoteService.STATUS_ACTIVE);
     ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
     verify(llmClient).complete(anyString(), prompt.capture());
     assertTrue(prompt.getValue().contains("feat: 新增功能"), prompt.getValue());
@@ -65,8 +69,9 @@ class WeeklyReviewServiceTest {
 
   @Test
   void generate_whenOnlyNotesExist_stillGenerates() {
-    when(captureRecordMapper.findSince(anyString(), anyString())).thenReturn(List.of());
-    when(manualNoteMapper.findSince(anyString())).thenReturn(List.of(note()));
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of());
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of(note()));
     when(llmClient.complete(anyString(), anyString())).thenReturn("周报");
     when(knowledgeService.save(anyString(), anyString(), eq("weekly"), isNull())).thenReturn(false);
 
@@ -75,8 +80,9 @@ class WeeklyReviewServiceTest {
 
   @Test
   void generate_whenNoData_throwsWithoutCallingLlm() {
-    when(captureRecordMapper.findSince(anyString(), anyString())).thenReturn(List.of());
-    when(manualNoteMapper.findSince(anyString())).thenReturn(List.of());
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of());
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of());
 
     GitfolioException ex = assertThrows(GitfolioException.class, () -> service.generate("repo", 7));
 
@@ -93,8 +99,9 @@ class WeeklyReviewServiceTest {
 
   @Test
   void generate_whenInputTooLong_throwsWithoutCallingLlm() {
-    when(captureRecordMapper.findSince(anyString(), anyString())).thenReturn(List.of(capture()));
-    when(manualNoteMapper.findSince(anyString())).thenReturn(List.of(note()));
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of(capture()));
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of(note()));
     when(properties.getMaxInputChars()).thenReturn(1);
 
     GitfolioException ex = assertThrows(GitfolioException.class, () -> service.generate("repo", 7));
@@ -105,13 +112,97 @@ class WeeklyReviewServiceTest {
 
   @Test
   void generate_whenLlmFails_propagatesWithoutSaving() {
-    when(captureRecordMapper.findSince(anyString(), anyString())).thenReturn(List.of(capture()));
-    when(manualNoteMapper.findSince(anyString())).thenReturn(List.of());
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of(capture()));
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of());
     GitfolioException failure = new GitfolioException(ErrorCode.LLM_REQUEST_FAILED, "请求失败");
     when(llmClient.complete(anyString(), anyString())).thenThrow(failure);
 
     assertSame(failure, assertThrows(GitfolioException.class, () -> service.generate("repo", 7)));
     verifyNoInteractions(knowledgeService);
+  }
+
+  // ADR-0013 D5：四类固定样例断言去重口径。
+  @Test
+  void generate_deduplicatesSameHashKeepsEarliest_andCountsUnique() {
+    CaptureRecord first = capture(); // abcdef123456，message "feat: 新增功能"
+    CaptureRecord duplicate = capture();
+    duplicate.setMessage("重复采集的副本");
+    CaptureRecord upperCase = capture();
+    upperCase.setCommitHash("ABCDEF123456"); // 大小写不同应视为同一提交
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of(first, duplicate, upperCase));
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of());
+    when(llmClient.complete(anyString(), anyString())).thenReturn("周报");
+    when(knowledgeService.save(anyString(), anyString(), eq("weekly"), isNull())).thenReturn(true);
+
+    service.generate("repo", 7);
+
+    ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+    verify(llmClient).complete(anyString(), prompt.capture());
+    String value = prompt.getValue();
+    assertTrue(value.contains("<capture_records count=\"1\">"), value);
+    assertTrue(value.contains("feat: 新增功能"), "应保留首次出现（最早）的一条");
+    assertFalse(value.contains("重复采集的副本"), "重复哈希不得进入提示词");
+  }
+
+  @Test
+  void generate_keepsStaleHash_notHeadReachable() {
+    // 旧分支哈希是真实采集事实，不因不在 HEAD 历史被删（ADR-0013 D3）。
+    CaptureRecord stale = capture();
+    stale.setCommitHash("deadbeef0000");
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of(stale));
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of());
+    when(llmClient.complete(anyString(), anyString())).thenReturn("周报");
+    when(knowledgeService.save(anyString(), anyString(), eq("weekly"), isNull())).thenReturn(true);
+
+    service.generate("repo", 7);
+
+    ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+    verify(llmClient).complete(anyString(), prompt.capture());
+    assertTrue(prompt.getValue().contains("deadbeef0000"), "旧哈希不得被过滤");
+    assertTrue(prompt.getValue().contains("<capture_records count=\"1\">"));
+  }
+
+  @Test
+  void generate_keepsSquashCommitsWithSameMessage_distinctHash() {
+    // squash 后 message 与变更统计相同但哈希不同：两条都保留（ADR-0013 D4）。
+    CaptureRecord original = capture();
+    CaptureRecord squashed = capture();
+    squashed.setCommitHash("999999999999");
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of(original, squashed));
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of());
+    when(llmClient.complete(anyString(), anyString())).thenReturn("周报");
+    when(knowledgeService.save(anyString(), anyString(), eq("weekly"), isNull())).thenReturn(true);
+
+    service.generate("repo", 7);
+
+    ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+    verify(llmClient).complete(anyString(), prompt.capture());
+    assertTrue(prompt.getValue().contains("<capture_records count=\"2\">"), prompt.getValue());
+  }
+
+  @Test
+  void generate_keepsBlankHashesWithoutMerging() {
+    CaptureRecord blankOne = capture();
+    blankOne.setCommitHash("  ");
+    CaptureRecord blankTwo = capture();
+    blankTwo.setCommitHash(null);
+    blankTwo.setMessage("另一个空哈希提交");
+    when(captureRecordMapper.findSinceActive(anyString(), anyString(), anyString()))
+        .thenReturn(List.of(blankOne, blankTwo));
+    when(manualNoteMapper.findActiveSince(anyString(), anyString())).thenReturn(List.of());
+    when(llmClient.complete(anyString(), anyString())).thenReturn("周报");
+    when(knowledgeService.save(anyString(), anyString(), eq("weekly"), isNull())).thenReturn(true);
+
+    service.generate("repo", 7);
+
+    ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+    verify(llmClient).complete(anyString(), prompt.capture());
+    assertTrue(prompt.getValue().contains("<capture_records count=\"2\">"), prompt.getValue());
+    assertTrue(prompt.getValue().contains("另一个空哈希提交"));
   }
 
   private CaptureRecord capture() {

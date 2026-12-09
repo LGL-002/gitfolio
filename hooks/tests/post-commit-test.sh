@@ -141,17 +141,93 @@ LOG="$TEST_ROOT/invalid-home.log"
 [ ! -e "$LOG" ] || FAIL 'must not invoke java with an invalid project directory'
 PASS 'invalid project directory exits safely'
 
-# 6. 采集进程失败时 Hook 仍返回 0，且输出保持静默。
+# 6. 采集进程失败时 Hook 仍返回 0，但 stderr 有提示且本地日志有记录（ADR-0015）。
 LOG="$TEST_ROOT/failure.log"
 OUTPUT="$TEST_ROOT/failure.out"
+CAPTURE_ERR="$TEST_ROOT/failure-capture.err"
+HOOK_ERR="$TEST_ROOT/failure-hook.err"
+HOOK_LOG="$TEST_ROOT/failure-hook.log"
+# fake java 把错误详情写到 stderr（stdout/stderr 都被 hook 捕获进临时文件再落盘）。
+cat > "$TEST_ROOT/bin/java" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" > "$CAPTURE_LOG"
+pwd -P > "$CAPTURE_CWD"
+printf '%s\n' 'simulated capture error' >&2
+exit "${FAKE_JAVA_EXIT:-0}"
+EOF
+chmod +x "$TEST_ROOT/bin/java"
+set +e
 (
     cd "$REPO"
     GITFOLIO_HOME="$OVERRIDE_PROJECT" CAPTURE_LOG="$LOG" CAPTURE_CWD="$TEST_ROOT/failure.cwd" \
+        CAPTURE_ERR="$CAPTURE_ERR" GITFOLIO_CAPTURE_LOG="$HOOK_LOG" \
         FAKE_JAVA_EXIT=7 sh "$HOOK"
-) > "$OUTPUT" 2>&1
+) > "$OUTPUT" 2> "$HOOK_ERR"
+HOOK_EXIT=$?
+set -e
+[ "$HOOK_EXIT" -eq 0 ] || FAIL "hook must still exit 0 on capture failure, got $HOOK_EXIT"
 ASSERT_LINE "$LOG" 'capture'
-ASSERT_EMPTY "$OUTPUT"
-PASS 'capture failure does not block the caller'
+grep -Fq '采集失败' "$HOOK_ERR" || FAIL 'stderr must show capture failure hint'
+grep -Fq 'exit=7' "$HOOK_LOG" || FAIL 'log must contain exit code'
+grep -Fq 'simulated capture error' "$HOOK_LOG" || FAIL 'log must contain capture error detail'
+# 用 git 自身的 toplevel 输出作期望值，避免 Windows 上路径格式（/tmp vs 盘符）差异。
+EXPECTED_REPO=$(git -C "$REPO" rev-parse --show-toplevel)
+grep -Fq "$EXPECTED_REPO" "$HOOK_LOG" || FAIL 'log must contain target repo path'
+# 错误详情不应直接出现在 stderr（只回显提示，不回显详情）。
+if grep -Fq 'simulated capture error' "$HOOK_ERR"; then FAIL 'error detail must not leak to stderr'; fi
+PASS 'capture failure is observable without blocking the caller'
+
+# 7. GITFOLIO_CAPTURE_LOG 覆盖日志路径：未覆盖时落在 GITFOLIO_HOME/data 下。
+DEFAULT_LOG_PROJECT="$TEST_ROOT/default-log-project"
+make_project "$DEFAULT_LOG_PROJECT"
+mkdir -p "$DEFAULT_LOG_PROJECT/hooks"
+cp "$HOOK" "$DEFAULT_LOG_PROJECT/hooks/post-commit"
+LOG="$TEST_ROOT/default-log.log"
+(
+    cd "$REPO"
+    env -u GITFOLIO_CAPTURE_LOG GITFOLIO_HOME="$DEFAULT_LOG_PROJECT" CAPTURE_LOG="$LOG" \
+        CAPTURE_CWD="$TEST_ROOT/default-log.cwd" CAPTURE_ERR="$CAPTURE_ERR" \
+        FAKE_JAVA_EXIT=7 sh "$DEFAULT_LOG_PROJECT/hooks/post-commit"
+)
+[ -f "$DEFAULT_LOG_PROJECT/data/capture-hook.log" ] || FAIL 'default log path not created'
+grep -Fq 'exit=7' "$DEFAULT_LOG_PROJECT/data/capture-hook.log" || FAIL 'default log missing exit code'
+PASS 'default capture log path under GITFOLIO_HOME/data'
+
+# 8. jar 文件名变更：自定义产物名（非 gitfolio-*.jar）也能被选中。
+NAMED_PROJECT="$TEST_ROOT/named-jar-project"
+mkdir -p "$NAMED_PROJECT/target"
+touch -t 202001010000 "$NAMED_PROJECT/target/custom-app.jar"
+LOG="$TEST_ROOT/named-jar.log"
+(
+    cd "$REPO"
+    GITFOLIO_HOME="$NAMED_PROJECT" CAPTURE_LOG="$LOG" CAPTURE_CWD="$TEST_ROOT/named-jar.cwd" \
+        CAPTURE_ERR="$CAPTURE_ERR" sh "$HOOK"
+)
+[ ! -e "$LOG" ] || FAIL 'non-matching jar name should not be selected (hook skips)'
+# 使用标准命名但不同前缀版本时，仍按 -nt 选最新。
+touch -t 202001010000 "$NAMED_PROJECT/target/gitfolio-v1.jar"
+touch -t 202001010002 "$NAMED_PROJECT/target/gitfolio-v2.jar"
+(
+    cd "$REPO"
+    GITFOLIO_HOME="$NAMED_PROJECT" CAPTURE_LOG="$LOG" CAPTURE_CWD="$TEST_ROOT/named-jar.cwd" \
+        CAPTURE_ERR="$CAPTURE_ERR" sh "$HOOK"
+)
+ASSERT_LINE "$LOG" 'target/gitfolio-v2.jar'
+PASS 'jar name change and latest-version selection'
+
+# 9. 安装位置差异：hook 安装到 .git/hooks 之外的 hooksPath 目录也能解析项目。
+ALT_HOOKS="$TEST_ROOT/alt-hooks"
+mkdir -p "$ALT_HOOKS"
+cp "$HOOK" "$ALT_HOOKS/post-commit"
+LOG="$TEST_ROOT/alt-hooks.log"
+(
+    cd "$REPO"
+    GITFOLIO_HOME="$OVERRIDE_PROJECT" CAPTURE_LOG="$LOG" CAPTURE_CWD="$TEST_ROOT/alt-hooks.cwd" \
+        CAPTURE_ERR="$CAPTURE_ERR" sh "$ALT_HOOKS/post-commit"
+)
+ASSERT_LINE "$LOG" 'capture'
+ASSERT_SAME_DIR "$OVERRIDE_PROJECT" "$TEST_ROOT/alt-hooks.cwd"
+PASS 'hook works when installed outside .git/hooks'
 
 # 7. 安装到 .git/hooks 后，真实 commit 会触发采集，并传入仓库根。
 COMMIT_REPO="$TEST_ROOT/repo-commit"

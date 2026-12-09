@@ -147,12 +147,92 @@ class WeeklyReviewIntegrationTest {
     return record;
   }
 
+  /** ADR-0013：用真实 SQLite 验证同哈希（大小写不同）去重后的统计口径。 */
+  private CaptureRecord insertCaptureWithHash(LocalDateTime time, String hash, String message) {
+    CaptureRecord record = new CaptureRecord();
+    record.setRepoPath(Path.of(".").toAbsolutePath().normalize().toString());
+    record.setCommitHash(hash);
+    record.setAuthor("测试作者");
+    record.setMessage(message);
+    record.setFilesChanged(1);
+    record.setInsertions(10);
+    record.setDeletions(2);
+    record.setCapturedAt(time.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+    captureRecordMapper.insert(record);
+    return record;
+  }
+
+  @Test
+  void generate_deduplicatesSameHashInRealDatabase() throws Exception {
+    LocalDateTime base = LocalDateTime.now().minusDays(1);
+    // 两条逻辑相同、大小写不同的哈希（SQLite UNIQUE 默认大小写敏感，故可同时入库）。
+    insertCaptureWithHash(base, "deadbeef1111", "feat: 原始提交");
+    insertCaptureWithHash(base.plusMinutes(1), "DEADBEEF1111", "重复副本不应出现");
+    insertCaptureWithHash(base.plusMinutes(2), "cafebabe2222", "feat: 独立提交");
+    // 三条都真实入库，去重只发生在周报读取侧。
+    assertEquals(3, captureRecordMapper.selectList(null).size());
+
+    weeklyReviewService.generate(".", 7);
+
+    JsonNode request = OBJECT_MAPPER.readTree(LAST_REQUEST_BODY.get());
+    String userPrompt = request.path("messages").get(1).path("content").asText();
+    assertTrue(userPrompt.contains("<capture_records count=\"2\">"), userPrompt);
+    assertTrue(userPrompt.contains("feat: 原始提交"), "保留最早的一条");
+    assertTrue(userPrompt.contains("feat: 独立提交"));
+    assertFalse(userPrompt.contains("重复副本不应出现"), "重复哈希不得进入 LLM 输入");
+    assertEquals(3, captureRecordMapper.selectList(null).size(), "去重不得删改 DB 数据");
+  }
+
+  @Test
+  void generate_excludesArchivedAndExcludedNotesButKeepsThemAuditable() throws Exception {
+    insertCapture(LocalDateTime.now().minusDays(1), "feat: 当前提交");
+    manualNoteMapper.insert(note("active 笔记", LocalDateTime.now().minusDays(1)));
+    ManualNote archived = note("归档笔记", LocalDateTime.now().minusDays(1));
+    archived.setStatus(com.gitfolio.service.ManualNoteService.STATUS_ARCHIVED);
+    manualNoteMapper.insert(archived);
+    ManualNote excluded = note("排除笔记", LocalDateTime.now().minusDays(1));
+    excluded.setStatus(com.gitfolio.service.ManualNoteService.STATUS_EXCLUDED);
+    manualNoteMapper.insert(excluded);
+
+    SummaryResult result = weeklyReviewService.generate(".", 7);
+
+    assertTrue(result.saved());
+    JsonNode request = OBJECT_MAPPER.readTree(LAST_REQUEST_BODY.get());
+    String userPrompt = request.path("messages").get(1).path("content").asText();
+    assertTrue(userPrompt.contains("active 笔记"), userPrompt);
+    assertFalse(userPrompt.contains("归档笔记"), "归档笔记不得进入 LLM 输入");
+    assertFalse(userPrompt.contains("排除笔记"), "排除笔记不得进入 LLM 输入");
+    // 仍可审计：三条都还在库中，状态未被改写。
+    assertEquals(3, manualNoteMapper.selectList(null).size());
+  }
+
   private ManualNote note(String content, LocalDateTime time) {
     ManualNote note = new ManualNote();
     note.setContent(content);
     note.setSource("test");
+    note.setStatus(com.gitfolio.service.ManualNoteService.STATUS_ACTIVE);
     note.setCreatedAt(time.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
     return note;
+  }
+
+  /** ADR-0014：excluded 提交不进入 LLM 输入，但数据仍留在库中可审计/restore。 */
+  @Test
+  void generate_excludesExcludedCapturesButKeepsThemAuditable() throws Exception {
+    insertCapture(LocalDateTime.now().minusDays(1), "feat: 正常提交");
+    CaptureRecord excluded = insertCapture(LocalDateTime.now().minusDays(1), "feat: 误提交应排除");
+    excluded.setStatus(com.gitfolio.service.CaptureGovernanceService.STATUS_EXCLUDED);
+    captureRecordMapper.updateById(excluded);
+
+    weeklyReviewService.generate(".", 7);
+
+    JsonNode request = OBJECT_MAPPER.readTree(LAST_REQUEST_BODY.get());
+    String userPrompt = request.path("messages").get(1).path("content").asText();
+    assertTrue(userPrompt.contains("feat: 正常提交"), userPrompt);
+    assertFalse(userPrompt.contains("误提交应排除"), "excluded 提交不得进入 LLM 输入");
+    assertEquals(2, captureRecordMapper.selectList(null).size(), "排除不等于删除");
+    assertEquals(
+        com.gitfolio.service.CaptureGovernanceService.STATUS_EXCLUDED,
+        captureRecordMapper.selectById(excluded.getId()).getStatus());
   }
 
   private static void startServer() throws IOException {

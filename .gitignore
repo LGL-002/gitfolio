@@ -12,9 +12,14 @@ src/main/resources/application-local.yml
 *.log
 *.tmp
 
-# IDE
+# IDE（本机编辑器配置，不入库）
 .idea/
+.vscode/
 *.iml
 
 # WorkBuddy 工具状态（非项目代码）
 .workbuddy/
+
+# 个人学习讲解文档（仅本机使用，不入库）
+docs/learning/
+docs/guidance/

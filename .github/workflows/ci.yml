@@ -33,23 +33,42 @@ jobs:
       - name: Make mvnw executable
         run: chmod +x ./mvnw
 
-      # Spotless check 绑定在 compile（pom 第四步启用），故 clean test 会自动带上格式门禁。
-      - name: Build and test
-        run: ./mvnw -B clean test
+      # Spotless check 绑定 compile、JaCoCo check 绑定 verify；clean verify 一次覆盖
+      # 格式门禁、全部测试与 60% 覆盖率门禁，与本地 AGENTS.md 第 6 节验收命令一致。
+      - name: Build, test and coverage gate
+        run: ./mvnw -B clean verify
 
+      # verify 已产出可执行 jar，三个脚本直接复用；均用本地 mock，不访问外网、不需要真实 Key。
       - name: Test post-commit hook
         run: sh hooks/tests/post-commit-test.sh
 
-      - name: Upload Surefire reports on failure
-        if: failure()
+      - name: Test CLI capture/summarize E2E
+        run: bash hooks/tests/cli-e2e-test.sh
+
+      - name: Test LLM failure matrix E2E
+        run: bash hooks/tests/llm-failure-e2e-test.sh
+
+      # 成功与失败都归档：成功时留覆盖率报告供 PR 查看，失败时留报告定位问题。
+      - name: Upload JaCoCo coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: |
+            target/site/jacoco/
+            target/site/jacoco/jacoco.xml
+          if-no-files-found: warn
+
+      - name: Upload Surefire reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
           path: target/surefire-reports/
-          if-no-files-found: ignore
+          if-no-files-found: warn
 
       # 明确的红叉：除 Actions 原生失败标记外，输出 ::error:: 注解并指向可操作指引。
       - name: Annotate failure
         if: failure()
         run: |
-          echo "::error::./mvnw clean test 失败（红叉）。若为代码格式问题，请本地执行 ./mvnw spotless:apply 后重新提交；若为测试失败，详见上方日志与 surefire-reports 产物。"
+          echo "::error::./mvnw clean verify 失败（红叉）。若为代码格式问题，请本地执行 ./mvnw spotless:apply 后重新提交；若为覆盖率不足或测试失败，详见上方日志、jacoco-report 与 surefire-reports 产物。"

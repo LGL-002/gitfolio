@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.gitfolio.exception.ErrorCode;
 import com.gitfolio.exception.GitfolioException;
 import com.gitfolio.model.CaptureRecord;
+import com.gitfolio.service.CaptureGovernanceService;
 import com.gitfolio.service.GitCaptureService;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -23,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class CaptureCommandRunnerTest {
 
   @Mock private GitCaptureService gitCaptureService;
+  @Mock private CaptureGovernanceService governanceService;
 
   private CaptureCommandRunner runner;
   private PrintStream originalOut;
@@ -30,7 +32,7 @@ class CaptureCommandRunnerTest {
 
   @BeforeEach
   void setUp() {
-    runner = new CaptureCommandRunner(gitCaptureService);
+    runner = new CaptureCommandRunner(gitCaptureService, governanceService);
     originalOut = System.out;
     output = new ByteArrayOutputStream();
     System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
@@ -122,6 +124,86 @@ class CaptureCommandRunnerTest {
     assertSame(failure, ex, "Runner 不应改写或吞掉 Service 异常");
     assertEquals(3, ex.getExitCode());
     assertEquals("", stdout());
+  }
+
+  @Test
+  void run_whenListDefault_delegatesAndPrintsRecords() {
+    CaptureRecord record = record("1234567890abcdef", "feat: 提交", 1, 2, 0);
+    record.setId(7L);
+    record.setStatus(CaptureGovernanceService.STATUS_ACTIVE);
+    when(governanceService.list(null)).thenReturn(List.of(record));
+
+    runner.run("capture", "--list");
+
+    verify(governanceService).list(null);
+    verifyNoInteractions(gitCaptureService);
+    assertTrue(stdout().contains("#7 [active] 1234567"), stdout());
+  }
+
+  @Test
+  void run_whenListEmpty_printsEmptyHint() {
+    when(governanceService.list("excluded")).thenReturn(List.of());
+
+    runner.run("capture", "--list", "--status", "excluded");
+
+    verify(governanceService).list("excluded");
+    assertEquals("[gitfolio] 没有符合条件的提交记录。" + System.lineSeparator(), stdout());
+  }
+
+  @Test
+  void run_whenExclude_delegatesWithExcludedStatus() {
+    runner.run("capture", "--exclude", "3");
+
+    verify(governanceService).changeStatus(3L, CaptureGovernanceService.STATUS_EXCLUDED);
+    verifyNoInteractions(gitCaptureService);
+    assertTrue(stdout().contains("#3 状态已更新"), stdout());
+  }
+
+  @Test
+  void run_whenRestore_delegatesWithActiveStatus() {
+    runner.run("capture", "--restore", "5");
+
+    verify(governanceService).changeStatus(5L, CaptureGovernanceService.STATUS_ACTIVE);
+  }
+
+  @Test
+  void run_whenManageWithBadId_throwsInvalidArgument() {
+    GitfolioException ex =
+        assertThrows(GitfolioException.class, () -> runner.run("capture", "--exclude", "abc"));
+
+    assertEquals(ErrorCode.INVALID_ARGUMENT, ex.getErrorCode());
+    verifyNoInteractions(gitCaptureService, governanceService);
+  }
+
+  @Test
+  void run_whenManageWithDelete_throwsInvalidArgument() {
+    // ADR-0014 D2：不提供 --delete，因为删除会被断点续采重新写回。
+    GitfolioException ex =
+        assertThrows(GitfolioException.class, () -> runner.run("capture", "--delete", "1"));
+
+    assertEquals(ErrorCode.INVALID_ARGUMENT, ex.getErrorCode());
+  }
+
+  @Test
+  void run_whenListWithShortHash_doesNotThrow() {
+    // 旧库/手工导入可能有短于 7 位的哈希；展示层不能因 substring 越界崩溃（实测抓到）。
+    CaptureRecord shortHashRecord = record("abc123", "feat: 短哈希", 1, 1, 0);
+    shortHashRecord.setId(9L);
+    shortHashRecord.setStatus(CaptureGovernanceService.STATUS_ACTIVE);
+    when(governanceService.list(null)).thenReturn(List.of(shortHashRecord));
+
+    assertDoesNotThrow(() -> runner.run("capture", "--list"));
+    assertTrue(stdout().contains("[active] abc123"), stdout());
+  }
+
+  @Test
+  void run_whenListWithDuplicateStatus_throwsInvalidArgument() {
+    GitfolioException ex =
+        assertThrows(
+            GitfolioException.class,
+            () -> runner.run("capture", "--list", "--status", "active", "--status", "all"));
+
+    assertEquals(ErrorCode.INVALID_ARGUMENT, ex.getErrorCode());
   }
 
   private static CaptureRecord record(
