@@ -62,10 +62,13 @@ docs: 补充 Quick Start 国内镜像说明
 统一使用 Maven Wrapper，不使用裸 `mvn`：
 
 ```bash
-./mvnw clean test       # 必须：Spotless 格式门禁 + 单元/集成测试
-./mvnw clean verify     # 完整验收：测试 + JaCoCo 60% 覆盖率门禁
-sh hooks/tests/post-commit-test.sh  # 修改 Hook 时必须：Shell 自动化测试
+./mvnw clean verify     # 完整验收：Spotless 格式门禁 + 单元/集成测试 + JaCoCo 60% 覆盖率门禁（CI 执行此命令）
+sh hooks/tests/post-commit-test.sh        # 修改 Hook 时必须：Hook 自动化测试
+bash hooks/tests/cli-e2e-test.sh          # capture/summarize 真实 CLI 去重 E2E
+bash hooks/tests/llm-failure-e2e-test.sh  # LLM 故障矩阵 E2E：退出码/脱敏/不写库
 ```
+
+两条 E2E 需先构建 jar（`clean verify` 会产出），用本地 mock LLM、不访问外网。`clean test` 可用于快速迭代，但覆盖率门禁只在 `verify` 触发；提交前以 `clean verify` 为准。CI 在 `master` / `develop` 的 push 与 PR 上运行 `clean verify` + 三个脚本，并归档 JaCoCo 与 Surefire 报告。
 
 说明：
 
@@ -107,9 +110,9 @@ sh hooks/tests/post-commit-test.sh  # 修改 Hook 时必须：Shell 自动化测
 - [ ] 已完整阅读 `AGENTS.md`
 - [ ] 分支命名符合第 2 节
 - [ ] 提交信息与 PR 标题遵循 Conventional Commits
-- [ ] `./mvnw clean test` 通过
 - [ ] `./mvnw clean verify` 通过，覆盖率不低于 60%
-- [ ] 修改 Hook 时，`sh hooks/tests/post-commit-test.sh` 通过
+- [ ] `sh hooks/tests/post-commit-test.sh` 通过
+- [ ] `bash hooks/tests/cli-e2e-test.sh` 与 `bash hooks/tests/llm-failure-e2e-test.sh` 通过
 - [ ] 新增依赖或插件已有 ADR，白名单已同步
 - [ ] 未引入密钥、绝对路径或本地运行产物
 - [ ] 相关文档（README、配置说明、ADR）已同步

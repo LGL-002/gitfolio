@@ -70,6 +70,36 @@ java -jar target/gitfolio-0.1.0-SNAPSHOT.jar capture --repo .
 
 首次运行会自动创建 `data/gitfolio.db` 并建表，**不需要配置任何 LLM API Key**。第二次运行会输出“无新增提交，跳过。”，可用于验证增量去重。
 
+### PowerShell 快捷命令（给其他人）
+
+仓库提供可复用的 PowerShell 脚本 `scripts/gitfolio-powershell.ps1`，不需要把绝对路径写进函数体。其他人按下面步骤即可使用同一套命令：
+
+```powershell
+# 1. 打开当前用户的 profile
+notepad $PROFILE
+
+# 2. 追加下面这行（把 <repo> 换成自己的 gitfolio 仓库路径）
+. "<repo>\scripts\gitfolio-powershell.ps1"
+
+# 3. 保存后重开 PowerShell，或立即加载
+. $PROFILE
+```
+
+可用命令：
+
+```text
+gfc --repo .                  采集提交
+gfs --repo . --latest         总结最新采集
+gfn --content "笔记内容"       录入笔记
+gfw --repo . --days 7         生成周报
+gfwhere                       查看脚本解析出的项目根、jar、DB、知识库路径
+gfbuild                       在项目根执行 ./mvnw.cmd clean package
+gfprofile                     打印可粘贴的 profile 引入语句
+gfh                           查看帮助
+```
+
+脚本通过 `$PSScriptRoot` 或 `$env:GITFOLIO_HOME` 自动定位项目根，不写死任何人的路径；API Key 仍通过 `GITFOLIO_LLM_API_KEY` 环境变量提供，脚本不保存密钥。
+
 ## 配置
 
 所有配置均可通过环境变量覆盖，默认值见 `src/main/resources/application.yml`。
@@ -143,6 +173,8 @@ java -jar target/gitfolio-0.1.0-SNAPSHOT.jar weekly --repo . --days 14
 
 周报输出“本周摘要 / 关键进展 / 问题与风险 / 下周计划”，并写入知识库。`--repo` 仅用于筛选 Git 采集记录；手动笔记没有仓库归属，会汇总同一时间范围内的全部笔记。没有可用数据时不会调用 LLM。技术取舍见 [ADR-0010](docs/adr/0010-学习周报编排.md)。
 
+**提交去重口径**：同一 `commit_hash`（忽略大小写）只计一次，保留时间最早的一条；不在 HEAD 历史的旧哈希与 squash 产生的不同哈希提交均按真实记录保留，不按提交信息做内容指纹合并。去重只作用于周报统计与提示词，不删改数据库记录，详见 [ADR-0013](docs/adr/0013-周报提交去重口径.md)。
+
 ## Git Hook（可选）
 
 在本仓库根目录执行一次：
@@ -163,10 +195,13 @@ git config core.hooksPath hooks
 本地验证：
 
 ```bash
-./mvnw clean test       # 必须：Spotless 格式门禁 + 单元/集成测试
-./mvnw clean verify     # 完整验收：测试 + JaCoCo 60% 覆盖率门禁
-sh hooks/tests/post-commit-test.sh  # 可选：Hook 自动化测试（CI 同步执行）
+./mvnw clean verify     # 完整验收：Spotless 格式门禁 + 单元/集成测试 + JaCoCo 60% 覆盖率门禁（CI 执行此命令）
+sh hooks/tests/post-commit-test.sh        # Hook 自动化测试（CI 同步执行）
+bash hooks/tests/cli-e2e-test.sh          # capture/summarize 真实 CLI 去重 E2E（本地 mock LLM，无费用）
+bash hooks/tests/llm-failure-e2e-test.sh  # LLM 故障矩阵 E2E：退出码/脱敏/不写库（本地 mock LLM，无费用）
 ```
+
+两条 E2E 均需先构建出 jar（`clean verify` 会产出），只监听回环地址、使用占位 Key，不访问外网。`clean test` 仍可用于快速迭代，但覆盖率门禁只在 `verify` 触发。CI 成功时会在 Actions Artifacts 归档 `jacoco-report`（HTML + XML）与 `surefire-reports`。
 
 分支命名、Conventional Commits 与 PR 检查清单见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -197,6 +232,8 @@ gitfolio/
 - [ADR-0009：OpenAI 兼容 LLM 总结服务](docs/adr/0009-LLM总结服务.md)
 - [ADR-0010：学习周报编排](docs/adr/0010-学习周报编排.md)
 - [ADR-0011：手动笔记 CLI](docs/adr/0011-手动笔记CLI.md)
+- [ADR-0012：手动笔记脏数据与生命周期治理](docs/adr/0012-手动笔记治理.md)
+- [ADR-0013：周报提交去重口径](docs/adr/0013-周报提交去重口径.md)
 
 ## 路线图
 
