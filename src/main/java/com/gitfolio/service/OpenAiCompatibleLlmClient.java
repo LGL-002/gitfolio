@@ -75,7 +75,8 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
       Thread.currentThread().interrupt();
       throw new GitfolioException(ErrorCode.LLM_REQUEST_FAILED, "调用 LLM 时被中断", e);
     } catch (IOException e) {
-      throw new GitfolioException(ErrorCode.LLM_REQUEST_FAILED, "调用 LLM 失败: " + safeMessage(e), e);
+      throw new GitfolioException(
+          ErrorCode.LLM_REQUEST_FAILED, "调用 LLM 失败: " + redact(safeMessage(e)), e);
     }
 
     if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -188,10 +189,22 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
     if (body == null || body.isBlank()) {
       return "<empty>";
     }
-    String redacted = body.replace(properties.getApiKey().trim(), "***");
+    String redacted = redact(body);
     return redacted.length() <= MAX_ERROR_BODY_CHARS
         ? redacted
         : redacted.substring(0, MAX_ERROR_BODY_CHARS) + "...";
+  }
+
+  /** 把 API Key 替换成掩码：异常消息与错误体都可能回显凭证，统一在这里脱敏后再展示。 */
+  private String redact(String text) {
+    if (text == null || text.isBlank()) {
+      return text;
+    }
+    String key = properties.getApiKey();
+    if (key == null || key.isBlank()) {
+      return text;
+    }
+    return text.replace(key.trim(), "***");
   }
 
   private String safeMessage(Exception exception) {

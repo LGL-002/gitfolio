@@ -15,8 +15,10 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -176,6 +178,44 @@ class OpenAiCompatibleLlmClientTest {
         assertThrows(GitfolioException.class, () -> client.complete("system", "user"));
 
     assertEquals(ErrorCode.LLM_REQUEST_FAILED, exception.getErrorCode());
+  }
+
+  @Test
+  void complete_whenConnectTimeout_mapsToRequestFailedAndHidesKey() throws Exception {
+    // 连接超时是 IOException 的子类，构造时故意把 Key 放进消息，验证不会泄漏到用户可见异常。
+    when(httpClient.send(any(HttpRequest.class), anyStringBodyHandler()))
+        .thenThrow(new HttpConnectTimeoutException("connect to test-secret failed"));
+
+    GitfolioException exception =
+        assertThrows(GitfolioException.class, () -> client.complete("system", "user"));
+
+    assertEquals(ErrorCode.LLM_REQUEST_FAILED, exception.getErrorCode());
+    assertEquals(6, exception.getExitCode());
+    assertFalse(exception.getMessage().contains("test-secret"), exception.getMessage());
+  }
+
+  @Test
+  void complete_whenRequestTimeout_mapsToRequestFailed() throws Exception {
+    when(httpClient.send(any(HttpRequest.class), anyStringBodyHandler()))
+        .thenThrow(new HttpTimeoutException("request timed out"));
+
+    GitfolioException exception =
+        assertThrows(GitfolioException.class, () -> client.complete("system", "user"));
+
+    assertEquals(ErrorCode.LLM_REQUEST_FAILED, exception.getErrorCode());
+    assertEquals(6, exception.getExitCode());
+  }
+
+  @Test
+  void complete_whenIoFailure_mapsToRequestFailed() throws Exception {
+    when(httpClient.send(any(HttpRequest.class), anyStringBodyHandler()))
+        .thenThrow(new IOException("connection reset"));
+
+    GitfolioException exception =
+        assertThrows(GitfolioException.class, () -> client.complete("system", "user"));
+
+    assertEquals(ErrorCode.LLM_REQUEST_FAILED, exception.getErrorCode());
+    assertEquals(6, exception.getExitCode());
   }
 
   @Test
