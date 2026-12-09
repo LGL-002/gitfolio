@@ -12,9 +12,11 @@ import org.apache.ibatis.annotations.Select;
 public interface ManualNoteMapper extends BaseMapper<ManualNote> {
 
   /**
-   * 查询自 since 起的手动笔记，供学习周报聚合（ADR-0010）。 created_at 与 WeeklyReviewService 的 since 同用
-   * ISO_LOCAL_DATE_TIME 写入， 字符串比较即等价于时间先后；按时间排序保证周报输入的顺序稳定。
+   * 查询自 since 起、且处于指定状态的手动笔记，供学习周报聚合（ADR-0010 / ADR-0012）。 created_at 与 WeeklyReviewService 的 since
+   * 同用 ISO_LOCAL_DATE_TIME 写入，字符串比较即等价于时间先后；status 由 Service 传固定常量
+   * "active"，不接收用户输入，配合复合索引过滤。按时间排序保证周报输入顺序稳定。
    */
-  @Select("SELECT * FROM manual_note WHERE created_at >= #{since} ORDER BY created_at")
-  List<ManualNote> findSince(@Param("since") String since);
+  @Select(
+      "SELECT * FROM manual_note WHERE created_at >= #{since} AND status = #{status} ORDER BY created_at")
+  List<ManualNote> findActiveSince(@Param("since") String since, @Param("status") String status);
 }

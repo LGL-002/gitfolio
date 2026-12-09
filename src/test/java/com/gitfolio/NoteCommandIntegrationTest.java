@@ -47,4 +47,27 @@ class NoteCommandIntegrationTest {
     var all = mapper.selectList(null);
     assertTrue(all.stream().anyMatch(note -> "cli".equals(note.getSource())));
   }
+
+  @Test
+  void noteManageCommandsPersistStatusIntoRealSqlite() {
+    Long id = service.add("要归档的笔记", "cli");
+
+    assertDoesNotThrow(() -> runner.run("note", "--archive", id.toString()));
+    var stored = mapper.selectById(id);
+    assertEquals(com.gitfolio.service.ManualNoteService.STATUS_ARCHIVED, stored.getStatus());
+    assertNotNull(stored.getUpdatedAt(), "状态变更应写入 updated_at");
+
+    // 归档后不再进入周报的 active 查询，但记录仍在库中可审计。
+    assertTrue(
+        mapper.findActiveSince("2000-01-01T00:00:00", "active").stream()
+            .noneMatch(note -> id.equals(note.getId())));
+    assertNotNull(mapper.selectById(id), "归档不等于删除");
+
+    assertDoesNotThrow(() -> runner.run("note", "--restore", id.toString()));
+    assertEquals(
+        com.gitfolio.service.ManualNoteService.STATUS_ACTIVE, mapper.selectById(id).getStatus());
+
+    assertDoesNotThrow(() -> runner.run("note", "--delete", id.toString()));
+    assertNull(mapper.selectById(id));
+  }
 }

@@ -28,4 +28,16 @@ public interface CaptureRecordMapper extends BaseMapper<CaptureRecord> {
       "SELECT * FROM capture_record WHERE repo_path = #{repoPath} AND captured_at >= #{since}"
           + " ORDER BY captured_at")
   List<CaptureRecord> findSince(@Param("repoPath") String repoPath, @Param("since") String since);
+
+  /**
+   * ADR-0014 D3：周报只取指定状态的提交。 三个参数全部用 #{...} 参数化（AGENTS.md 第 3 节）；status 是代码内常量传入，不接受用户原始输入。 复用
+   * idx_capture_status_captured 复合索引做状态+时间过滤，repo_path 过滤走 idx_capture_repo_commit 前缀。
+   */
+  @Select(
+      "SELECT * FROM capture_record WHERE repo_path = #{repoPath} AND captured_at >= #{since}"
+          + " AND status = #{status} ORDER BY captured_at")
+  List<CaptureRecord> findSinceActive(
+      @Param("repoPath") String repoPath,
+      @Param("since") String since,
+      @Param("status") String status);
 }

@@ -161,6 +161,8 @@ public class GitCaptureService {
     record.setInsertions(insertions);
     record.setDeletions(deletions);
     record.setCapturedAt(LocalDateTime.now().format(TIME_FORMAT));
+    // ADR-0014：新采集记录默认 active，显式写入让 Service 行为不依赖 schema 默认值（单测用 mock Mapper 也能断言）。
+    record.setStatus(CaptureGovernanceService.STATUS_ACTIVE);
     return record;
   }
 

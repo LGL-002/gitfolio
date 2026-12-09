@@ -13,7 +13,10 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /** 学习周报编排：聚合一段时间内的 Git 采集记录与手动笔记（ADR-0010）。 */
@@ -68,8 +71,15 @@ public class WeeklyReviewService {
     }
     LocalDateTime until = LocalDateTime.now();
     String since = until.minusDays(days).format(TIME_FORMAT);
-    List<CaptureRecord> captures = captureRecordMapper.findSince(normalizedRepo, since);
-    List<ManualNote> notes = manualNoteMapper.findSince(since);
+    // ADR-0014 D3：先按 status 过滤，excluded 提交不进入周报；ADR-0013 D1/D2：再按 commit_hash 归一去重。
+    // findSinceActive 按 captured_at 升序，故保留首次出现者即"时间最早的一条"。
+    List<CaptureRecord> captures =
+        deduplicateByHash(
+            captureRecordMapper.findSinceActive(
+                normalizedRepo, since, CaptureGovernanceService.STATUS_ACTIVE));
+    // ADR-0012 D5：只纳入 active 笔记；archived / excluded 不进入 LLM 输入，但数据仍可审计。
+    List<ManualNote> notes =
+        manualNoteMapper.findActiveSince(since, ManualNoteService.STATUS_ACTIVE);
     if (captures.isEmpty() && notes.isEmpty()) {
       throw new GitfolioException(
           ErrorCode.INVALID_ARGUMENT, "最近 " + days + " 天没有采集记录或手动笔记，无法生成周报");
@@ -91,6 +101,28 @@ public class WeeklyReviewService {
     String content = llmClient.complete(SYSTEM_PROMPT, userPrompt);
     boolean saved = knowledgeService.save(title, content, "weekly", null);
     return new SummaryResult(title, content, saved);
+  }
+
+  /**
+   * 按 commit_hash 归一去重（ADR-0013 D2）：哈希 trim + 转小写后比较，重复者保留首次出现的一条。
+   *
+   * <p>findSince 按 captured_at 升序返回，因此"首次出现"即时间最早，无需额外排序。 空哈希无法判断是否为同一提交，用带序号的哨兵键各自保留，避免把不同提交误合并；
+   * 正常采集流程不会产生空哈希，此处仅为兼容异常/历史数据。
+   *
+   * <p>不做 HEAD 可达性过滤（D3）、不按 message/变更统计做内容指纹合并（D4）： 前者会删掉真实发生过的学习记录，后者在当前全 squash 的仓库中会误删独立提交。
+   */
+  private List<CaptureRecord> deduplicateByHash(List<CaptureRecord> captures) {
+    Map<String, CaptureRecord> unique = new LinkedHashMap<>();
+    int blankIndex = 0;
+    for (CaptureRecord record : captures) {
+      String hash = record.getCommitHash();
+      if (hash == null || hash.isBlank()) {
+        unique.put("__blank_" + blankIndex++, record);
+        continue;
+      }
+      unique.putIfAbsent(hash.trim().toLowerCase(Locale.ROOT), record);
+    }
+    return List.copyOf(unique.values());
   }
 
   private String buildPrompt(

@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -85,5 +86,47 @@ class NoteCommandRunnerTest {
     assertSame(
         serviceError,
         assertThrows(GitfolioException.class, () -> runner.run("note", "--content", "a")));
+  }
+
+  @Test
+  void run_listDefaultsToActiveAndAcceptsStatus() {
+    when(service.list(any())).thenReturn(List.of());
+    assertDoesNotThrow(() -> runner.run("note", "--list"));
+    verify(service).list(null);
+
+    assertDoesNotThrow(() -> runner.run("note", "--list", "--status", "archived"));
+    verify(service).list("archived");
+  }
+
+  @Test
+  void run_editForwardsIdContentAndSource() {
+    assertDoesNotThrow(
+        () -> runner.run("note", "--edit", "5", "--content", "新内容", "--source", "study"));
+    verify(service).edit(5L, "新内容", "study");
+  }
+
+  @Test
+  void run_changeStatusCommandsForwardConstant() {
+    assertDoesNotThrow(() -> runner.run("note", "--archive", "6"));
+    verify(service).changeStatus(6L, ManualNoteService.STATUS_ARCHIVED);
+    assertDoesNotThrow(() -> runner.run("note", "--exclude", "7"));
+    verify(service).changeStatus(7L, ManualNoteService.STATUS_EXCLUDED);
+    assertDoesNotThrow(() -> runner.run("note", "--restore", "8"));
+    verify(service).changeStatus(8L, ManualNoteService.STATUS_ACTIVE);
+  }
+
+  @Test
+  void run_deleteForwardsId() {
+    assertDoesNotThrow(() -> runner.run("note", "--delete", "9"));
+    verify(service).delete(9L);
+  }
+
+  @Test
+  void run_rejectsInvalidManageArguments() {
+    assertThrows(GitfolioException.class, () -> runner.run("note", "--archive"));
+    assertThrows(GitfolioException.class, () -> runner.run("note", "--archive", "abc"));
+    assertThrows(GitfolioException.class, () -> runner.run("note", "--edit", "1"));
+    assertThrows(GitfolioException.class, () -> runner.run("note", "--list", "--status"));
+    verifyNoInteractions(service);
   }
 }
